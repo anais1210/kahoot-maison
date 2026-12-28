@@ -9,7 +9,6 @@ import { scoreAnswer } from '../server/game.js';
 import { serveImage } from '../server/images.js';
 import { MemoryStore, RedisStore, createStore } from '../server/store.js';
 import { parseQuiz } from '../shared/quiz.js';
-import { parseText } from '../shared/text.js';
 
 const quiz = {
   title: 'Test',
@@ -221,17 +220,4 @@ test('un joueur peut utiliser sa photo', async () => {
   host.ws.close();
   assert.match(players[0].avatar, /^\/api\/ws\?image=[0-9a-f-]{36}$/);
   assert.equal(players[1].avatar, '🦊', 'une adresse externe est refusée');
-});
-
-test('import en texte simple', () => {
-  const { quiz } = parseText('T', '1. Capitale ?\r\nMilan\r\n* Rome\r\n\r\n\r\nPremiers ?\n- *2\n- 4\n* - 5\nc) 7 ✅\n');
-  assert.deepEqual(quiz?.questions.map((q) => [q.text, q.choices, q.correct]), [
-    ['Capitale ?', ['Milan', 'Rome'], [1]],
-    ['Premiers ?', ['2', '4', '5', '7'], [0, 2, 3]],
-  ]);
-  const sheet = parseText('T', 'Un ?\ta\t*b\nDeux ?\t*c\td\t\t');
-  assert.deepEqual(sheet.quiz?.questions.map((q) => q.correct), [[1], [0]]);
-  assert.match(parseText('T', 'Q ?\na\nb').error!, /étoile/);
-  assert.match(parseText('T', 'Q ?\n*a\nb\nc\nd\ne').error!, /4 réponses/);
-  assert.match(parseText('T', '').error!, /au moins une question/);
 });

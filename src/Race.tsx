@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { RankedPlayer } from '../shared/protocol.js';
 import { Avatar, formatScore } from './components.jsx';
+import { play } from './sound.js';
 
 const LANES = 5;
 const START_MS = 700; // on voit l'ancien classement avant le départ
@@ -13,6 +14,8 @@ function useRace() {
   useEffect(() => {
     if (progress === 1) return;
     let frame: number;
+    let silence = () => {};
+    const sound = setTimeout(() => { silence = play('race', RACE_MS / 1000); }, START_MS);
     const start = performance.now() + START_MS;
     const tick = (now: number) => {
       const next = Math.min(1, Math.max(0, (now - start) / RACE_MS));
@@ -20,7 +23,11 @@ function useRace() {
       if (next < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(sound);
+      silence();
+    };
   }, []);
   return progress;
 }

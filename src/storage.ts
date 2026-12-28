@@ -30,7 +30,7 @@ interface Row extends SavedQuiz { createdAt: number }
 
 let database: Promise<IDBDatabase> | undefined;
 const openDatabase = () => (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-  const opening = indexedDB.open('quiz-maison', 2);
+  const opening = indexedDB.open('quiz-maison', 3);
   opening.onupgradeneeded = ({ oldVersion }) => {
     const store = oldVersion < 1
       ? opening.result.createObjectStore('quizzes', { keyPath: 'id' })
@@ -41,9 +41,21 @@ const openDatabase = () => (database ??= new Promise<IDBDatabase>((resolve, reje
         store.put({ ...quiz, createdAt: -i } satisfies Row);
       });
     }
-    store.put({ ...PHOTO_SAMPLE, createdAt: 1 } satisfies Row);
+    // Le quiz en photos est ajouté, ou remis en tête de liste s'il a été supprimé.
+    const sample = store.get(PHOTO_SAMPLE.id);
+    sample.onsuccess = () => {
+      if (!sample.result) store.put({ ...PHOTO_SAMPLE, createdAt: oldVersion < 1 ? 1 : Date.now() } satisfies Row);
+    };
   };
-  opening.onsuccess = () => resolve(opening.result);
+  opening.onsuccess = () => {
+    // Un onglet resté ouvert ne doit pas bloquer la mise à jour lancée par un autre.
+    opening.result.onversionchange = () => {
+      opening.result.close();
+      database = undefined;
+    };
+    resolve(opening.result);
+  };
+  opening.onblocked = () => reject(new Error('Fermez les autres onglets de Quiz Maison, puis rechargez la page.'));
   opening.onerror = () => reject(new Error('Ce navigateur bloque l’enregistrement des quiz.'));
 }));
 
@@ -88,7 +100,7 @@ export async function importQuiz(file: File) {
   try {
     data = JSON.parse(await file.text());
   } catch {
-    throw new Error('Ce fichier n’est pas un quiz exporté (JSON attendu).');
+    throw new Error('Ce fichier n’est pas un quiz exporté depuis ce site.');
   }
   const { quiz, error } = parseQuiz(data);
   if (!quiz) throw new Error(error);

@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { choiceLabel } from '../../shared/quiz.js';
 import type { RankedPlayer } from '../../shared/protocol.js';
-import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, answersClass, formatScore, ordinal, usePreload } from '../components.jsx';
+import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, SoundToggle, answersClass, formatScore, ordinal, usePreload } from '../components.jsx';
 import { useReveal } from '../podium.js';
 import { navigate } from '../router.js';
+import { play, vibrate } from '../sound.js';
 import { useGame, useServerNow, type LivePlayer, type Send } from '../socket.js';
 import { playerSession } from '../storage.js';
 
@@ -42,6 +43,7 @@ export default function PlayPage() {
         <strong><Avatar value={me.avatar} /> {me.name}</strong>
         <div className="actions">
           <span>{formatScore(me.score)} pts</span>
+          <SoundToggle />
           <button className="button quiet" onClick={leave}>Quitter</button>
         </div>
       </header>
@@ -60,6 +62,13 @@ interface ScreenProps<V = LivePlayer> {
 
 function Screen({ view, me, suspense, online, send }: ScreenProps & { me: RankedPlayer; suspense: boolean }) {
   const { result, phase } = view;
+  const answered = phase === 'reveal' && result !== null && result.choice !== null;
+  const correct = Boolean(result?.correct);
+  useEffect(() => {
+    if (!answered) return;
+    play(correct ? 'good' : 'bad');
+    vibrate(correct ? [40, 60, 40] : 200);
+  }, [answered, correct]);
   if (view.phase === 'question') return <Question view={view} online={online} send={send} />;
 
   if (view.phase === 'reveal') {
@@ -90,6 +99,12 @@ function Screen({ view, me, suspense, online, send }: ScreenProps & { me: Ranked
 function Final({ me, playerCount, suspense }: { me: RankedPlayer; playerCount: number; suspense: boolean }) {
   const revealed = useReveal(playerCount);
   const done = !suspense || revealed <= 1;
+  const winner = suspense && done && me.rank === 1;
+  useEffect(() => {
+    if (!winner) return;
+    vibrate([80, 60, 80, 60, 240]);
+    return play('win');
+  }, [winner]);
   return (
     <main className="feedback" aria-live="polite">
       <span className={`mascot ${done ? 'big' : 'waiting'}`}>{done && me.rank === 1 && <i className="crown">👑</i>}<Avatar value={me.avatar} /></span>
@@ -140,6 +155,8 @@ function Question({ view, online, send }: ScreenProps<Extract<LivePlayer, { phas
   function answer(choice: number) {
     if (!send({ type: 'answer', index: view.index, choice })) return;
     setPending(choice);
+    play('answer');
+    vibrate(25);
     setTimeout(() => setPending(null), 3000); // sans confirmation, on peut réessayer
   }
 

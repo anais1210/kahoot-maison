@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 const INTRO_MS = 1200;
 const STEP_MS = 2000;
 const SUSPENSE_MS = 1500; // attente supplémentaire avant de révéler le vainqueur
+/** Temps entre la 2e place et le vainqueur, le temps d'un roulement de tambour. */
+export const DRUMROLL_MS = STEP_MS + SUSPENSE_MS;
 
 /** Moment où chaque place apparaît, de la 4e à la 1re : `[4e, 3e, 2e, 1re]`. */
 function timeline(playerCount: number): number[] {

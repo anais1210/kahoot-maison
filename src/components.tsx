@@ -1,7 +1,9 @@
 import { useEffect, type AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { RankedPlayer, VisibleQuestion } from '../shared/protocol.js';
 import { choiceLabel, isPhotoAddress } from '../shared/quiz.js';
+import { MuteIcon, SoundIcon } from './icons.jsx';
 import { navigate } from './router.js';
+import { useSoundSetting } from './sound.js';
 
 const SHAPES = [
   { name: 'Triangle', path: <path d="M12 3 22 21H2z" /> },
@@ -38,6 +40,12 @@ export const formatPin = (pin: string) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
 export const formatScore = (score: number) => score.toLocaleString('fr-FR');
 export const ordinal = (rank: number) => (rank === 1 ? '1er' : `${rank}e`);
 export const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+export function SoundToggle() {
+  const { on, toggle } = useSoundSetting();
+  const label = on ? 'Couper le son' : 'Activer le son';
+  return <button type="button" className="round" title={label} aria-label={label} onClick={toggle}>{on ? <SoundIcon /> : <MuteIcon />}</button>;
+}
 
 export const Countdown = ({ seconds }: { seconds: number }) => (
   <div className="countdown" role="timer"><span key={seconds}>{seconds}</span></div>

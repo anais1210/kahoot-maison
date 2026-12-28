@@ -2,10 +2,11 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import QRCode from 'qrcode';
 import type { VisibleQuestion } from '../../shared/protocol.js';
 import { GRACE_MS } from '../../shared/quiz.js';
-import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, Ranking, answersClass, formatPin, formatScore, plural, usePreload } from '../components.jsx';
-import { useReveal } from '../podium.js';
+import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, Ranking, SoundToggle, answersClass, formatPin, formatScore, plural, usePreload } from '../components.jsx';
+import { DRUMROLL_MS, useReveal } from '../podium.js';
 import { Race } from '../Race.jsx';
 import { navigate } from '../router.js';
+import { play, useSoundOnIncrease } from '../sound.js';
 import { useGame, useServerNow, type LiveHost, type Send } from '../socket.js';
 import { hostSession } from '../storage.js';
 
@@ -48,6 +49,7 @@ export default function HostPage() {
         <span>{view.phase === 'lobby' ? view.title : `Question ${view.index + 1} sur ${view.total}`}</span>
         <div className="actions">
           {view.phase !== 'lobby' && view.phase !== 'final' && <span>Code <strong>{formatPin(view.pin)}</strong></span>}
+          <SoundToggle />
           <button className="button quiet" onClick={quit}>Quitter</button>
         </div>
       </header>
@@ -78,6 +80,7 @@ function Screen({ view, ...props }: LobbyProps) {
 
 function Lobby({ view, online, advance, send }: LobbyProps) {
   const [qr, setQr] = useState('');
+  useSoundOnIncrease('join', view.players.length);
   const joinUrl = `${location.origin}/?pin=${view.pin}`;
   useEffect(() => {
     QRCode.toString(joinUrl, { type: 'svg', margin: 0, color: { dark: '#211c33', light: '#ffffff' } }).then(setQr);
@@ -119,6 +122,13 @@ function Question({ view, online, advance }: ScreenProps<During<'question'>>) {
   const ready = now >= view.startsAt;
   const remaining = Math.max(0, view.endsAt - now);
 
+  useSoundOnIncrease('answer', view.answered);
+  const countdown = ready ? 0 : Math.ceil((view.startsAt - now) / 1000);
+  useEffect(() => { play(countdown ? 'tick' : 'go'); }, [countdown]);
+  const last = Math.ceil(remaining / 1000);
+  const hurry = ready && last <= 5 ? last : 0;
+  useEffect(() => { if (hurry) play('hurry'); }, [hurry]);
+
   return (
     <main className="stage">
       <h1 className="question">{question.text}</h1>
@@ -151,6 +161,7 @@ function Question({ view, online, advance }: ScreenProps<During<'question'>>) {
 function Reveal({ view, online, advance }: ScreenProps<During<'reveal'>>) {
   const { question, counts, correct } = view;
   const max = Math.max(1, ...counts);
+  useEffect(() => { play('reveal'); }, []);
   return (
     <main className="stage">
       <h1 className="question">{question.text}</h1>
@@ -185,6 +196,12 @@ function Final({ view }: { view: LiveHost }) {
   const { players } = view;
   const revealed = useReveal(players.length);
   const done = revealed <= 1;
+  useEffect(() => {
+    if (!players.length || revealed > Math.min(4, players.length)) return;
+    if (revealed === 1) return play('win');
+    play('step', revealed);
+    if (revealed === 2) return play('drumroll', DRUMROLL_MS / 1000);
+  }, [revealed, players.length]);
   const winners = players.slice(0, 3).filter((player) => player.rank === 1).map((player) => player.name);
 
   return (
