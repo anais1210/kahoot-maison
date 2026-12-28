@@ -1,0 +1,146 @@
+import { GameError, GameService } from './game.js';
+
+const PING_MS = 25_000;
+const MAX_MESSAGES = 40; // par tranche de 10 s et par connexion
+
+const send = (ws, message) => {
+  if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+};
+
+export function attachGameServer(wss, store) {
+  const game = store && new GameService(store);
+  const rooms = new Map(); // pin -> { clients: Map<ws, client>, queue, ready }
+
+  function openRoom(pin) {
+    let room = rooms.get(pin);
+    if (!room) {
+      room = { clients: new Map(), queue: Promise.resolve() };
+      const onEvent = (raw) => {
+        // File d'attente : les événements d'une partie sont diffusés dans l'ordre.
+        room.queue = room.queue
+          .then(() => broadcast(pin, room, JSON.parse(raw)))
+          .catch((error) => console.error('Diffusion :', error));
+      };
+      room.ready = store.subscribe(pin, onEvent);
+      rooms.set(pin, room);
+    }
+    return room;
+  }
+
+  async function leaveRoom(ws, pin) {
+    const room = rooms.get(pin);
+    if (!room) return;
+    room.clients.delete(ws);
+    if (room.clients.size) return;
+    rooms.delete(pin);
+    const unsubscribe = await room.ready;
+    await unsubscribe();
+  }
+
+  async function broadcast(pin, room, event) {
+    const clients = [...room.clients];
+    if (event.type === 'answers') {
+      for (const [ws, client] of clients) if (client.role === 'host') send(ws, event);
+      return;
+    }
+    if (event.type === 'removed') {
+      for (const [ws, client] of clients) {
+        if (client.id === event.id) {
+          send(ws, { type: 'error', code: 'session', message: 'Vous avez quitté la partie.' });
+          ws.close(1000);
+        }
+      }
+    }
+    // Une arrivée ou un départ n'intéresse que l'écran de l'animateur.
+    const targets = clients.filter(([, c]) => event.type === 'state' || c.role === 'host');
+    if (!targets.length) return;
+    const snapshot = await game.snapshot(pin);
+    for (const [ws, client] of targets) send(ws, game.view(snapshot, client));
+  }
+
+  async function handle(ws, session, message) {
+    if (message.type === 'create') return send(ws, { type: 'session', ...(await game.create(message.quiz)) });
+    if (message.type === 'join') return send(ws, { type: 'session', ...(await game.join(message)) });
+    if (message.type === 'resume') {
+      if (session.client) return;
+      const client = await game.authenticate(message);
+      if (ws.readyState !== ws.OPEN) return;
+      session.client = client;
+      const room = openRoom(client.pin);
+      room.clients.set(ws, client);
+      await room.ready;
+      send(ws, game.view(await game.snapshot(client.pin), client));
+      session.ready = true;
+      return;
+    }
+
+    const { client } = session;
+    if (!client) throw new GameError('Session absente.', 'session');
+    if (client.role === 'host') {
+      if (message.type === 'advance') return game.advance(client.pin, message.from);
+      if (message.type === 'kick') return game.remove(client.pin, message.id);
+    } else {
+      if (message.type === 'answer') {
+        return send(ws, { type: 'answered', ...(await game.answer(client.pin, client.id, message)) });
+      }
+      if (message.type === 'leave') return game.remove(client.pin, client.id);
+    }
+  }
+
+  wss.on('connection', (ws) => {
+    if (!game) {
+      send(ws, { type: 'error', code: 'config', message: 'Redis n’est pas configuré sur le serveur (REDIS_URL).' });
+      ws.close(1011);
+      return;
+    }
+    const session = { client: null, ready: false };
+    let queue = Promise.resolve();
+    let alive = true;
+    let windowStart = Date.now();
+    let received = 0;
+
+    const ping = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, PING_MS);
+
+    ws.on('pong', () => { alive = true; });
+    ws.on('error', () => ws.terminate());
+    ws.on('message', (data) => {
+      if (Date.now() - windowStart > 10_000) {
+        windowStart = Date.now();
+        received = 0;
+      }
+      if (++received > MAX_MESSAGES) return ws.close(1008);
+
+      queue = queue.then(async () => {
+        try {
+          let message;
+          try {
+            message = JSON.parse(data);
+          } catch {
+            throw new GameError('Message illisible.');
+          }
+          if (message && typeof message === 'object') await handle(ws, session, message);
+        } catch (error) {
+          const known = error instanceof GameError;
+          if (!known) console.error(error);
+          send(ws, {
+            type: 'error',
+            code: known ? error.code : 'server',
+            message: known ? error.message : 'Le serveur a rencontré un problème, réessayez.',
+          });
+          // Échec de reprise : on ferme pour que le navigateur retente proprement.
+          if (!known && !session.ready) ws.close(1011);
+        }
+      });
+    });
+    ws.on('close', () => {
+      clearInterval(ping);
+      if (session.client) {
+        leaveRoom(ws, session.client.pin).catch((error) => console.error('Départ :', error.message));
+      }
+    });
+  });
+}

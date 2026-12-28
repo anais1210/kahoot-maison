@@ -1,0 +1,56 @@
+import { navigate } from './router.js';
+
+const SHAPES = [
+  { name: 'Triangle', path: <path d="M12 3 22 21H2z" /> },
+  { name: 'Losange', path: <path d="M12 1 23 12 12 23 1 12z" /> },
+  { name: 'Rond', path: <circle cx="12" cy="12" r="10" /> },
+  { name: 'Carré', path: <rect x="3" y="3" width="18" height="18" /> },
+];
+
+export const Shape = ({ index }) => (
+  <svg className="shape" viewBox="0 0 24 24" role="img" aria-label={SHAPES[index].name}>
+    {SHAPES[index].path}
+  </svg>
+);
+
+export function Link({ to, children, ...props }) {
+  const onClick = (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+    event.preventDefault();
+    navigate(to);
+  };
+  return <a href={to} onClick={onClick} {...props}>{children}</a>;
+}
+
+export const Logo = () => (
+  <Link to="/" className="logo"><img src="/icon.svg" alt="" width="32" height="32" />Quiz Maison</Link>
+);
+
+export const Message = ({ children }) => (children ? <p className="message" role="alert">{children}</p> : null);
+
+export const Connection = ({ online }) =>
+  online ? null : <p className="connection" role="status">Reconnexion en cours…</p>;
+
+export const formatPin = (pin) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
+export const formatScore = (score) => score.toLocaleString('fr-FR');
+export const ordinal = (rank) => (rank === 1 ? '1er' : `${rank}e`);
+export const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
+
+export const Countdown = ({ seconds }) => (
+  <div className="countdown" role="timer"><span key={seconds}>{seconds}</span></div>
+);
+
+export function Ranking({ players, showGain }) {
+  return (
+    <ol className="ranking">
+      {players.map((player, i) => (
+        <li key={player.id} style={{ '--i': i }}>
+          <span className="rank">{player.rank}</span>
+          <span className="who">{player.avatar} {player.name}</span>
+          {showGain && player.gained > 0 && <span className="gain">+{formatScore(player.gained)}</span>}
+          <strong>{formatScore(player.score)}</strong>
+        </li>
+      ))}
+    </ol>
+  );
+}

@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { after, before, test } from 'node:test';
+import { WebSocket, WebSocketServer } from 'ws';
+import { attachGameServer } from '../server/connection.js';
+import { scoreAnswer } from '../server/game.js';
+import { MemoryStore, RedisStore, createStore } from '../server/store.js';
+import { parseQuiz } from '../shared/quiz.js';
+
+const quiz = {
+  title: 'Test',
+  questions: [
+    { text: 'Un ?', choices: ['a', 'b'], correct: [1], duration: 5, points: 1 },
+    { text: 'Deux ?', choices: ['a', 'b', 'c'], correct: [0, 2], duration: 5, points: 2 },
+  ],
+};
+
+// Deux serveurs sur un même stockage, comme deux instances Vercel.
+const url = process.env.TEST_REDIS_URL;
+const shared = new MemoryStore();
+const stores = url ? [new RedisStore(url), new RedisStore(url)] : [shared, shared];
+const servers = [];
+const sockets = [];
+
+before(async () => {
+  for (const store of stores) {
+    const server = http.createServer();
+    const wss = new WebSocketServer({ server });
+    attachGameServer(wss, store);
+    sockets.push(wss);
+    await new Promise((resolve) => server.listen(0, resolve));
+    servers.push(server);
+  }
+});
+after(() => {
+  for (const wss of sockets) for (const ws of wss.clients) ws.terminate();
+  for (const server of servers) server.close();
+  for (const store of stores) store.close();
+});
+
+async function open(instance) {
+  const ws = new WebSocket(`ws://127.0.0.1:${servers[instance].address().port}`);
+  const messages = [];
+  const waiting = new Set();
+  ws.on('message', (data) => {
+    messages.push(JSON.parse(data));
+    for (const check of waiting) check();
+  });
+  await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject));
+  return {
+    ws,
+    messages,
+    send: (message) => ws.send(JSON.stringify(message)),
+    next: (match) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Rien reçu : ${JSON.stringify(messages.at(-1))}`)), 12_000);
+      const check = () => {
+        const index = messages.findIndex(match);
+        if (index === -1) return;
+        clearTimeout(timer);
+        waiting.delete(check);
+        resolve(messages.splice(0, index + 1).at(-1));
+      };
+      waiting.add(check);
+      check();
+    }),
+  };
+}
+
+async function ask(instance, message) {
+  const client = await open(instance);
+  client.send(message);
+  const reply = await client.next(() => true);
+  client.ws.close();
+  return reply;
+}
+async function resume(instance, role, session) {
+  const client = await open(instance);
+  client.send({ ...session, type: 'resume', role });
+  return client;
+}
+const phase = (name, index) => (m) => m.type === 'state' && m.phase === name && (index === undefined || m.index === index);
+
+test('une partie complète répartie sur deux instances', { timeout: 60_000 }, async () => {
+  const hostSession = await ask(0, { type: 'create', quiz });
+  const { pin } = hostSession;
+  const host = await resume(0, 'host', hostSession);
+  const lobby = await host.next(phase('lobby'));
+  host.send({ type: 'advance', from: lobby });
+  assert.match((await host.next((m) => m.type === 'error')).message, /au moins un joueur/);
+
+  const anaSession = await ask(1, { type: 'join', pin, name: 'Ana', avatar: '🐸' });
+  const boSession = await ask(0, { type: 'join', pin, name: 'Bo' });
+  assert.match((await ask(1, { type: 'join', pin, name: ' ana ' })).message, /déjà pris/);
+  assert.equal((await ask(1, { ...anaSession, type: 'resume', role: 'host' })).code, 'session');
+  let ana = await resume(1, 'player', anaSession);
+  const bo = await resume(0, 'player', boSession);
+  await host.next((m) => m.players?.length === 2);
+
+  // Un double clic ne doit pas sauter d'étape.
+  host.send({ type: 'advance', from: lobby });
+  host.send({ type: 'advance', from: lobby });
+  const question = await ana.next(phase('question', 0));
+  assert.equal(question.correct, undefined);
+  assert.equal(question.question.correct, undefined);
+  ana.send({ type: 'answer', index: 0, choice: 1 });
+  assert.equal((await ana.next((m) => m.type === 'error')).code, 'late');
+
+  await new Promise((resolve) => setTimeout(resolve, question.startsAt - question.now + 50));
+  ana.send({ type: 'answer', index: 0, choice: 1 });
+  await ana.next((m) => m.type === 'answered');
+  ana.send({ type: 'answer', index: 0, choice: 0 });
+  assert.equal((await ana.next((m) => m.type === 'answered')).choice, 1, 'la première réponse compte');
+
+  // Coupure puis reprise sur l'autre instance.
+  ana.ws.close();
+  ana = await resume(0, 'player', anaSession);
+  assert.equal((await ana.next(phase('question', 0))).choice, 1);
+
+  bo.send({ type: 'answer', index: 0, choice: 0 });
+  const reveal = await host.next(phase('reveal', 0));
+  assert.deepEqual(reveal.counts, [1, 1]);
+  assert.deepEqual(reveal.correct, [1]);
+  assert.equal((await bo.next(phase('reveal', 0))).result.correct, false);
+  const { result } = await ana.next(phase('reveal', 0));
+  assert.ok(result.gained > 900 && result.gained <= 1000);
+
+  host.send({ type: 'advance', from: reveal });
+  const board = await host.next(phase('leaderboard', 0));
+  assert.equal(board.players[0].name, 'Ana');
+  host.send({ type: 'advance', from: board });
+  const second = await bo.next(phase('question', 1));
+  host.send({ type: 'kick', id: anaSession.id });
+  assert.equal((await ana.next((m) => m.type === 'error')).code, 'session');
+  await new Promise((resolve) => setTimeout(resolve, second.startsAt - second.now + 50));
+  bo.send({ type: 'answer', index: 1, choice: 2 });
+  const last = await host.next(phase('reveal', 1));
+  host.send({ type: 'advance', from: last });
+  const final = await host.next(phase('final'));
+  assert.equal(final.players.length, 1);
+  assert.ok(final.players[0].score > 1800);
+  assert.equal((await bo.next(phase('final'))).me.rank, 1);
+});
+
+test('messages invalides et code inconnu', async () => {
+  assert.match((await ask(0, { type: 'join', pin: '000000', name: 'X' })).message, /Aucune partie/);
+  assert.equal((await ask(0, { type: 'create', quiz: null })).type, 'error');
+  const client = await open(0);
+  client.ws.send('{{');
+  assert.match((await client.next(() => true)).message, /illisible/);
+  client.ws.close();
+});
+
+test('le score baisse avec le temps et récompense les séries', () => {
+  const question = { correct: [0], duration: 10, points: 1 };
+  assert.equal(scoreAnswer(question, { choice: 0, elapsed: 0 }).gained, 1000);
+  assert.equal(scoreAnswer(question, { choice: 0, elapsed: 10_000 }).gained, 500);
+  assert.equal(scoreAnswer(question, { choice: 0, elapsed: 0 }, { score: 50, streak: 1 }).score, 1150);
+  assert.equal(scoreAnswer(question, null, { score: 50, streak: 3 }).streak, 0);
+});
+
+test('parseQuiz retire les réponses vides sans décaler les bonnes', () => {
+  const parsed = parseQuiz({ title: 'T', questions: [{ text: 'Q', choices: ['', 'x', '', 'y'], correct: [3] }] });
+  assert.deepEqual(parsed.quiz.questions[0].choices, ['x', 'y']);
+  assert.deepEqual(parsed.quiz.questions[0].correct, [1]);
+  assert.ok(parseQuiz({ title: 'T', questions: [{ text: 'Q', choices: ['x', 'y'], correct: [] }] }).error);
+});
+
+test('sur Vercel, Redis est obligatoire', () => {
+  assert.equal(createStore({ VERCEL: '1' }), null);
+});
