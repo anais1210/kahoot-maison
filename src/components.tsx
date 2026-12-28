@@ -1,3 +1,5 @@
+import type { AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
+import type { RankedPlayer } from '../shared/protocol.js';
 import { navigate } from './router.js';
 
 const SHAPES = [
@@ -7,14 +9,14 @@ const SHAPES = [
   { name: 'Carré', path: <rect x="3" y="3" width="18" height="18" /> },
 ];
 
-export const Shape = ({ index }) => (
+export const Shape = ({ index }: { index: number }) => (
   <svg className="shape" viewBox="0 0 24 24" role="img" aria-label={SHAPES[index].name}>
     {SHAPES[index].path}
   </svg>
 );
 
-export function Link({ to, children, ...props }) {
-  const onClick = (event) => {
+export function Link({ to, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  const onClick = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
     event.preventDefault();
     navigate(to);
@@ -26,25 +28,25 @@ export const Logo = () => (
   <Link to="/" className="logo"><img src="/icon.svg" alt="" width="32" height="32" />Quiz Maison</Link>
 );
 
-export const Message = ({ children }) => (children ? <p className="message" role="alert">{children}</p> : null);
+export const Message = ({ children }: { children?: ReactNode }) => (children ? <p className="message" role="alert">{children}</p> : null);
 
-export const Connection = ({ online }) =>
+export const Connection = ({ online }: { online: boolean }) =>
   online ? null : <p className="connection" role="status">Reconnexion en cours…</p>;
 
-export const formatPin = (pin) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
-export const formatScore = (score) => score.toLocaleString('fr-FR');
-export const ordinal = (rank) => (rank === 1 ? '1er' : `${rank}e`);
-export const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
+export const formatPin = (pin: string) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
+export const formatScore = (score: number) => score.toLocaleString('fr-FR');
+export const ordinal = (rank: number) => (rank === 1 ? '1er' : `${rank}e`);
+export const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
-export const Countdown = ({ seconds }) => (
+export const Countdown = ({ seconds }: { seconds: number }) => (
   <div className="countdown" role="timer"><span key={seconds}>{seconds}</span></div>
 );
 
-export function Ranking({ players, showGain }) {
+export function Ranking({ players, showGain }: { players: RankedPlayer[]; showGain?: boolean }) {
   return (
     <ol className="ranking">
       {players.map((player, i) => (
-        <li key={player.id} style={{ '--i': i }}>
+        <li key={player.id} style={{ '--i': i } as CSSProperties}>
           <span className="rank">{player.rank}</span>
           <span className="who">{player.avatar} {player.name}</span>
           {showGain && player.gained > 0 && <span className="gain">+{formatScore(player.gained)}</span>}

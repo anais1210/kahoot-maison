@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import type { VisibleQuestion } from '../../shared/protocol.js';
 import { GRACE_MS } from '../../shared/quiz.js';
 import { Connection, Countdown, Link, Logo, Message, Ranking, Shape, formatPin, formatScore, plural } from '../components.jsx';
 import { navigate } from '../router.js';
-import { useGame, useServerNow } from '../socket.js';
+import { useGame, useServerNow, type LiveHost, type Send } from '../socket.js';
 import { hostSession } from '../storage.js';
 
 export default function HostPage() {
@@ -14,8 +15,6 @@ export default function HostPage() {
     setLost(message);
   });
 
-  const advance = () => send({ type: 'advance', from: { phase: view.phase, index: view.index } });
-
   // Fin du temps : l'écran de l'animateur déclenche la correction.
   useEffect(() => {
     if (!online || view?.phase !== 'question') return;
@@ -23,13 +22,7 @@ export default function HostPage() {
     const from = { phase: view.phase, index: view.index };
     const timer = setTimeout(() => send({ type: 'advance', from }), Math.max(0, wait));
     return () => clearTimeout(timer);
-  }, [online, view?.phase, view?.index, view?.endsAt, view?.offset, send]);
-
-  function quit() {
-    if (view.phase !== 'final' && !confirm('Quitter l’animation ? Vous pourrez la reprendre depuis « Mes quiz ».')) return;
-    if (view.phase === 'final') hostSession.clear();
-    navigate('/quiz');
-  }
+  }, [online, view, send]);
 
   if (!session || lost) {
     return (
@@ -40,7 +33,13 @@ export default function HostPage() {
   }
   if (!view) return <div className="page center"><p>Connexion à la partie…</p></div>;
 
-  const Screen = { lobby: Lobby, question: Question, reveal: Reveal, leaderboard: Leaderboard, final: Final }[view.phase];
+  const { phase, index } = view;
+  const advance = () => send({ type: 'advance', from: { phase, index } });
+  function quit() {
+    if (phase === 'final') hostSession.clear();
+    else if (!confirm('Quitter l’animation ? Vous pourrez la reprendre depuis « Mes quiz ».')) return;
+    navigate('/quiz');
+  }
   return (
     <div className="page host">
       <header className="topbar">
@@ -52,12 +51,30 @@ export default function HostPage() {
       </header>
       <Connection online={online} />
       <Message>{error}</Message>
-      <Screen key={`${view.phase}${view.index}`} view={view} online={online} advance={advance} send={send} />
+      <Screen key={`${phase}${index}`} view={view} online={online} advance={advance} send={send} />
     </div>
   );
 }
 
-function Lobby({ view, online, advance, send }) {
+interface ScreenProps<V = LiveHost> {
+  view: V;
+  online: boolean;
+  advance: () => void;
+}
+type LobbyProps = ScreenProps & { send: Send<'host'> };
+type During<P extends LiveHost['phase']> = Extract<LiveHost, { phase: P }>;
+
+function Screen({ view, ...props }: LobbyProps) {
+  switch (view.phase) {
+    case 'lobby': return <Lobby view={view} {...props} />;
+    case 'question': return <Question view={view} {...props} />;
+    case 'reveal': return <Reveal view={view} {...props} />;
+    case 'leaderboard': return <Leaderboard view={view} {...props} />;
+    case 'final': return <Final view={view} />;
+  }
+}
+
+function Lobby({ view, online, advance, send }: LobbyProps) {
   const [qr, setQr] = useState('');
   const joinUrl = `${location.origin}/?pin=${view.pin}`;
   useEffect(() => {
@@ -91,9 +108,9 @@ function Lobby({ view, online, advance, send }) {
   );
 }
 
-const Picture = ({ question }) => (question.image ? <img className="picture" src={question.image} alt="" /> : null);
+const Picture = ({ question }: { question: VisibleQuestion }) => (question.image ? <img className="picture" src={question.image} alt="" /> : null);
 
-function Question({ view, online, advance }) {
+function Question({ view, online, advance }: ScreenProps<During<'question'>>) {
   const now = useServerNow(view);
   const { question } = view;
   const ready = now >= view.startsAt;
@@ -128,7 +145,7 @@ function Question({ view, online, advance }) {
   );
 }
 
-function Reveal({ view, online, advance }) {
+function Reveal({ view, online, advance }: ScreenProps<During<'reveal'>>) {
   const { question, counts, correct } = view;
   const max = Math.max(1, ...counts);
   return (
@@ -150,7 +167,7 @@ function Reveal({ view, online, advance }) {
   );
 }
 
-const Leaderboard = ({ view, online, advance }) => (
+const Leaderboard = ({ view, online, advance }: ScreenProps) => (
   <main className="stage">
     <h1>Classement</h1>
     <Ranking players={view.players.slice(0, 5)} showGain />
@@ -158,13 +175,13 @@ const Leaderboard = ({ view, online, advance }) => (
   </main>
 );
 
-function Final({ view }) {
+function Final({ view }: { view: LiveHost }) {
   const [first, second, third] = view.players;
   return (
     <main className="stage">
       <h1>{first ? `Bravo ${first.name} !` : 'Partie terminée'}</h1>
       <div className="podium">
-        {[[second, 2], [first, 1], [third, 3]].map(([player, place]) => player && (
+        {([[second, 2], [first, 1], [third, 3]] as const).map(([player, place]) => player && (
           <div key={place} className={`step p${place}`}>
             <span className="mascot">{player.avatar}</span>
             <strong>{player.name}</strong>

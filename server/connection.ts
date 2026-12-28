@@ -1,33 +1,51 @@
-import { GameError, GameService } from './game.js';
+import type { WebSocket, WebSocketServer } from 'ws';
+import type { ClientMessage, ServerMessage, Untrusted } from '../shared/protocol.js';
+import { GameError, GameService, type Client, type GameEvent } from './game.js';
+import type { Store } from './store.js';
+
+interface Room {
+  clients: Map<WebSocket, Client>;
+  queue: Promise<void>;
+  ready: Promise<() => Promise<void>>;
+}
+interface Session { client: Client | null; ready: boolean }
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : error);
 
 const PING_MS = 25_000;
 const MAX_MESSAGES = 40; // par tranche de 10 s et par connexion
 
-const send = (ws, message) => {
+const send = (ws: WebSocket, message: ServerMessage) => {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
 };
 
-export function attachGameServer(wss, store) {
-  const game = store && new GameService(store);
-  const rooms = new Map(); // pin -> { clients: Map<ws, client>, queue, ready }
+export function attachGameServer(wss: WebSocketServer, store: Store | null) {
+  if (store) return serve(wss, store);
+  wss.on('connection', (ws) => {
+    send(ws, { type: 'error', code: 'config', message: 'Redis n’est pas configuré sur le serveur (REDIS_URL).' });
+    ws.close(1011);
+  });
+}
 
-  function openRoom(pin) {
-    let room = rooms.get(pin);
-    if (!room) {
-      room = { clients: new Map(), queue: Promise.resolve() };
-      const onEvent = (raw) => {
-        // File d'attente : les événements d'une partie sont diffusés dans l'ordre.
-        room.queue = room.queue
-          .then(() => broadcast(pin, room, JSON.parse(raw)))
-          .catch((error) => console.error('Diffusion :', error));
-      };
-      room.ready = store.subscribe(pin, onEvent);
-      rooms.set(pin, room);
-    }
+function serve(wss: WebSocketServer, store: Store) {
+  const game = new GameService(store);
+  const rooms = new Map<string, Room>(); // par code de partie
+
+  function openRoom(pin: string): Room {
+    const existing = rooms.get(pin);
+    if (existing) return existing;
+    const onEvent = (raw: string) => {
+      // File d'attente : les événements d'une partie sont diffusés dans l'ordre.
+      room.queue = room.queue
+        .then(() => broadcast(pin, room, JSON.parse(raw) as GameEvent))
+        .catch((error: unknown) => console.error('Diffusion :', error));
+    };
+    const room: Room = { clients: new Map(), queue: Promise.resolve(), ready: store.subscribe(pin, onEvent) };
+    rooms.set(pin, room);
     return room;
   }
 
-  async function leaveRoom(ws, pin) {
+  async function leaveRoom(ws: WebSocket, pin: string) {
     const room = rooms.get(pin);
     if (!room) return;
     room.clients.delete(ws);
@@ -37,7 +55,7 @@ export function attachGameServer(wss, store) {
     await unsubscribe();
   }
 
-  async function broadcast(pin, room, event) {
+  async function broadcast(pin: string, room: Room, event: GameEvent) {
     const clients = [...room.clients];
     if (event.type === 'answers') {
       for (const [ws, client] of clients) if (client.role === 'host') send(ws, event);
@@ -58,7 +76,7 @@ export function attachGameServer(wss, store) {
     for (const [ws, client] of targets) send(ws, game.view(snapshot, client));
   }
 
-  async function handle(ws, session, message) {
+  async function handle(ws: WebSocket, session: Session, message: Untrusted<ClientMessage>): Promise<void> {
     if (message.type === 'create') return send(ws, { type: 'session', ...(await game.create(message.quiz)) });
     if (message.type === 'join') return send(ws, { type: 'session', ...(await game.join(message)) });
     if (message.type === 'resume') {
@@ -88,12 +106,7 @@ export function attachGameServer(wss, store) {
   }
 
   wss.on('connection', (ws) => {
-    if (!game) {
-      send(ws, { type: 'error', code: 'config', message: 'Redis n’est pas configuré sur le serveur (REDIS_URL).' });
-      ws.close(1011);
-      return;
-    }
-    const session = { client: null, ready: false };
+    const session: Session = { client: null, ready: false };
     let queue = Promise.resolve();
     let alive = true;
     let windowStart = Date.now();
@@ -116,9 +129,9 @@ export function attachGameServer(wss, store) {
 
       queue = queue.then(async () => {
         try {
-          let message;
+          let message: Untrusted<ClientMessage> | null;
           try {
-            message = JSON.parse(data);
+            message = JSON.parse(data.toString());
           } catch {
             throw new GameError('Message illisible.');
           }
@@ -139,7 +152,7 @@ export function attachGameServer(wss, store) {
     ws.on('close', () => {
       clearInterval(ping);
       if (session.client) {
-        leaveRoom(ws, session.client.pin).catch((error) => console.error('Départ :', error.message));
+        leaveRoom(ws, session.client.pin).catch((error: unknown) => console.error('Départ :', reason(error)));
       }
     });
   });

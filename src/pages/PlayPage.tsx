@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import type { RankedPlayer } from '../../shared/protocol.js';
 import { Connection, Countdown, Link, Logo, Message, Shape, formatScore, ordinal } from '../components.jsx';
 import { navigate } from '../router.js';
-import { useGame, useServerNow } from '../socket.js';
+import { useGame, useServerNow, type LivePlayer, type Send } from '../socket.js';
 import { playerSession } from '../storage.js';
 
 export default function PlayPage() {
@@ -40,22 +41,28 @@ export default function PlayPage() {
       </header>
       <Connection online={online} />
       <Message>{error}</Message>
-      <Screen key={`${view.phase}${view.index}`} view={view} online={online} send={send} />
+      <Screen key={`${view.phase}${view.index}`} view={view} me={me} online={online} send={send} />
     </div>
   );
 }
 
-function Screen({ view, online, send }) {
-  const { me, result, phase } = view;
-  if (phase === 'question') return <Question view={view} online={online} send={send} />;
+interface ScreenProps<V = LivePlayer> {
+  view: V;
+  online: boolean;
+  send: Send<'player'>;
+}
 
-  if (phase === 'reveal') {
+function Screen({ view, me, online, send }: ScreenProps & { me: RankedPlayer }) {
+  const { result, phase } = view;
+  if (view.phase === 'question') return <Question view={view} online={online} send={send} />;
+
+  if (view.phase === 'reveal') {
     const status = !result || result.choice === null ? 'none' : result.correct ? 'good' : 'bad';
     return (
       <main className={`feedback ${status}`} aria-live="polite">
         <h1>{{ good: 'Bien joué !', bad: 'Raté…', none: 'Pas de réponse' }[status]}</h1>
-        {status === 'good' && view.question.points > 0 && <p className="big-score">+{formatScore(result.gained)}</p>}
-        {result?.streak > 1 && <p>{result.streak} bonnes réponses d’affilée</p>}
+        {status === 'good' && result && view.question.points > 0 && <p className="big-score">+{formatScore(result.gained)}</p>}
+        {result && result.streak > 1 && <p>{result.streak} bonnes réponses d’affilée</p>}
         {status !== 'good' && (
           <p>Il fallait répondre : <strong>{view.correct.map((i) => view.question.choices[i]).join(' ou ')}</strong></p>
         )}
@@ -82,9 +89,9 @@ function Screen({ view, online, send }) {
   );
 }
 
-function Question({ view, online, send }) {
+function Question({ view, online, send }: ScreenProps<Extract<LivePlayer, { phase: 'question' }>>) {
   const now = useServerNow(view);
-  const [pending, setPending] = useState(null);
+  const [pending, setPending] = useState<number | null>(null);
   const { question } = view;
   const chosen = view.choice ?? pending;
   const remaining = view.endsAt - now;
@@ -109,7 +116,7 @@ function Question({ view, online, send }) {
   }
   if (remaining <= 0) return <main className="feedback"><h1>Temps écoulé !</h1></main>;
 
-  function answer(choice) {
+  function answer(choice: number) {
     if (!send({ type: 'answer', index: view.index, choice })) return;
     setPending(choice);
     setTimeout(() => setPending(null), 3000); // sans confirmation, on peut réessayer

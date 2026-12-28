@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AVATARS, LIMITS } from '../../shared/quiz.js';
 import { Link, Logo, Message } from '../components.jsx';
 import { navigate } from '../router.js';
-import { request } from '../socket.js';
+import { errorText, request } from '../socket.js';
 import { playerSession } from '../storage.js';
 
 export default function JoinPage() {
@@ -13,7 +13,7 @@ export default function JoinPage() {
   const [busy, setBusy] = useState(false);
   const invited = new URLSearchParams(location.search).has('pin');
 
-  async function submit(event) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError('');
@@ -21,7 +21,7 @@ export default function JoinPage() {
       playerSession.set(await request({ type: 'join', pin, name, avatar }));
       navigate('/jouer');
     } catch (problem) {
-      setError(problem.message);
+      setError(errorText(problem));
       setBusy(false);
     }
   }

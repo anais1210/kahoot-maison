@@ -1,7 +1,7 @@
 # Quiz Maison
 
 Un quiz en direct façon Kahoot : l'animateur projette les questions, chacun répond sur son téléphone.
-React + Vite côté navigateur, Node + WebSocket (`ws`) côté serveur, Redis pour l'état des parties.
+Écrit en TypeScript : React + Vite côté navigateur, Node + WebSocket (`ws`) côté serveur, Redis pour l'état des parties.
 
 ## En local
 
@@ -15,7 +15,8 @@ npm run dev
 Ouvrez l'adresse « Network » affichée (et non `localhost`) pour que le QR code fonctionne
 sur les téléphones du même Wi-Fi. Redis est inutile : les parties restent en mémoire.
 
-`npm test` joue une partie complète sur deux serveurs. Pour tester avec un vrai Redis :
+`npm test` joue une partie complète sur deux serveurs. `npm run typecheck` vérifie les types.
+Pour tester avec un vrai Redis :
 `TEST_REDIS_URL=redis://localhost:6379 npm test`.
 
 ## Déployer sur Vercel
@@ -32,11 +33,12 @@ Les WebSockets demandent Fluid compute, actif par défaut sur les nouveaux proje
 
 ## Comment ça marche
 
-- `api/ws.js` : fonction Vercel qui reçoit les WebSockets. `npm run dev` lance ce même fichier.
-- `server/game.js` : règles du jeu, scores, et ce que chacun a le droit de voir.
-- `server/connection.js` : connexions et diffusion en direct.
-- `server/store.js` : stockage Redis, ou en mémoire en local.
-- `shared/quiz.js` : validation des quiz, commune au navigateur et au serveur.
+- `api/ws.ts` : fonction Vercel qui reçoit les WebSockets. `npm run dev` lance ce même fichier.
+- `server/game.ts` : règles du jeu, scores, et ce que chacun a le droit de voir.
+- `server/connection.ts` : connexions et diffusion en direct.
+- `server/store.ts` : stockage Redis, ou en mémoire en local.
+- `shared/quiz.ts` : validation des quiz, commune au navigateur et au serveur.
+- `shared/protocol.ts` : types des messages WebSocket.
 - `src/` : l'interface.
 
 Vercel ferme chaque connexion au bout de 5 minutes au plus sur l'offre gratuite, et peut répartir
@@ -47,5 +49,5 @@ se reconnecte seul en retrouvant sa place.
 
 - Les quiz sont enregistrés dans le navigateur : exportez-les en JSON pour les garder ou les partager.
 - La partie avance grâce à l'écran de l'animateur. S'il se ferme, elle attend son retour (« Mes quiz »).
-- Une partie est effacée après 4 heures. 200 joueurs au maximum, limite fixée dans `shared/quiz.js`.
+- Une partie est effacée après 4 heures. 200 joueurs au maximum, limite fixée dans `shared/quiz.ts`.
 - Score : de 1000 à 500 points selon la rapidité, plus 100 par bonne réponse d'affilée (500 au plus).

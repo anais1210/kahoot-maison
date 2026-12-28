@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react';
-import { DURATIONS, LIMITS, parseQuiz } from '../../shared/quiz.js';
+import { useEffect, useState, type FormEvent } from 'react';
+import { DURATIONS, LIMITS, parseQuiz, type Question as QuizQuestion } from '../../shared/quiz.js';
 import { Link, Logo, Message, Shape } from '../components.jsx';
 import { navigate } from '../router.js';
 import { getQuiz, saveQuiz } from '../storage.js';
 
-const blank = () => ({
+/** `key` identifie la question à l'écran quand on la déplace. */
+type Draft = QuizQuestion & { key: number };
+
+const blank = (): Draft => ({
   key: Math.random(), text: '', choices: ['', '', '', ''], correct: [], image: '', duration: 20, points: 1,
 });
-const toDraft = (question) => ({
+const toDraft = (question: QuizQuestion): Draft => ({
   ...blank(), ...question, choices: [...question.choices, '', '', '', ''].slice(0, 4),
 });
 
-export default function EditorPage({ id }) {
+export default function EditorPage({ id }: { id: string }) {
   const existing = id === 'nouveau' ? null : getQuiz(id);
   const [title, setTitle] = useState(existing?.title ?? '');
   const [questions, setQuestions] = useState(() => existing?.questions.map(toDraft) ?? [blank()]);
@@ -20,7 +23,7 @@ export default function EditorPage({ id }) {
 
   useEffect(() => {
     if (!dirty) return;
-    const warn = (event) => event.preventDefault();
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
@@ -33,18 +36,18 @@ export default function EditorPage({ id }) {
     );
   }
 
-  const change = (next) => { setDirty(true); setQuestions(next); };
-  const update = (index, patch) => change(questions.map((q, i) => (i === index ? { ...q, ...patch } : q)));
-  const move = (index, step) => {
+  const change = (next: Draft[]) => { setDirty(true); setQuestions(next); };
+  const update = (index: number, patch: Partial<Draft>) => change(questions.map((q, i) => (i === index ? { ...q, ...patch } : q)));
+  const move = (index: number, step: number) => {
     const next = [...questions];
     [next[index], next[index + step]] = [next[index + step], next[index]];
     change(next);
   };
 
-  function save(event) {
+  function save(event: FormEvent) {
     event.preventDefault();
     const { quiz, error: problem } = parseQuiz({ title, questions });
-    if (problem) return setError(problem);
+    if (!quiz) return setError(problem);
     saveQuiz({ ...quiz, id: existing?.id });
     navigate('/quiz');
   }
@@ -83,9 +86,18 @@ export default function EditorPage({ id }) {
   );
 }
 
-function Question({ question, index, count, onChange, onMove, onRemove }) {
-  const setChoice = (i, value) => onChange({ choices: question.choices.map((c, j) => (j === i ? value : c)) });
-  const toggle = (i) => onChange({
+interface QuestionProps {
+  question: Draft;
+  index: number;
+  count: number;
+  onChange: (patch: Partial<Draft>) => void;
+  onMove: (step: number) => void;
+  onRemove: () => void;
+}
+
+function Question({ question, index, count, onChange, onMove, onRemove }: QuestionProps) {
+  const setChoice = (i: number, value: string) => onChange({ choices: question.choices.map((c, j) => (j === i ? value : c)) });
+  const toggle = (i: number) => onChange({
     correct: question.correct.includes(i) ? question.correct.filter((c) => c !== i) : [...question.correct, i],
   });
 

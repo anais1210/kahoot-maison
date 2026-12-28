@@ -1,29 +1,29 @@
-import { useState } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { Link, Logo, Message, formatPin, plural } from '../components.jsx';
 import { navigate } from '../router.js';
-import { request } from '../socket.js';
-import { deleteQuiz, exportQuiz, hostSession, importQuiz, listQuizzes } from '../storage.js';
+import { errorText, request } from '../socket.js';
+import { deleteQuiz, exportQuiz, hostSession, importQuiz, listQuizzes, type SavedQuiz } from '../storage.js';
 
 export default function QuizListPage() {
   const [quizzes, setQuizzes] = useState(listQuizzes);
   const [error, setError] = useState('');
-  const [launching, setLaunching] = useState(null);
+  const [launching, setLaunching] = useState<string | null>(null);
   const current = hostSession.get();
 
-  async function launch(quiz) {
+  async function launch(quiz: SavedQuiz) {
     setLaunching(quiz.id);
     setError('');
     try {
       hostSession.set(await request({ type: 'create', quiz }));
       navigate('/animer');
     } catch (problem) {
-      setError(problem.message);
+      setError(errorText(problem));
       setLaunching(null);
     }
   }
 
-  async function onImport(event) {
-    const [file] = event.target.files;
+  async function onImport(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     try {
@@ -31,11 +31,11 @@ export default function QuizListPage() {
       setQuizzes(listQuizzes());
       setError('');
     } catch (problem) {
-      setError(problem.message);
+      setError(errorText(problem));
     }
   }
 
-  function remove(quiz) {
+  function remove(quiz: SavedQuiz) {
     if (!confirm(`Supprimer « ${quiz.title} » ? Cette action est définitive.`)) return;
     deleteQuiz(quiz.id);
     setQuizzes(listQuizzes());

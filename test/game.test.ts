@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
+import type { HostSession, HostView, Phase, PlayerSession, PlayerView, Role } from '../shared/protocol.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { attachGameServer } from '../server/connection.js';
 import { scoreAnswer } from '../server/game.js';
@@ -19,8 +21,16 @@ const quiz = {
 const url = process.env.TEST_REDIS_URL;
 const shared = new MemoryStore();
 const stores = url ? [new RedisStore(url), new RedisStore(url)] : [shared, shared];
-const servers = [];
-const sockets = [];
+const servers: http.Server[] = [];
+const sockets: WebSocketServer[] = [];
+
+/** Vue large d'un message reçu : les assertions vérifient les champs présents. */
+type Received = Omit<HostView, 'type' | 'role' | 'phase'> & Omit<PlayerView, 'type' | 'role' | 'phase' | 'me' | 'result'> & {
+  type: string; phase: Phase; code: string; message: string; id: string; token: string;
+  startsAt: number; correct?: number[]; question: { correct?: number[] };
+  me: NonNullable<PlayerView['me']>; result: NonNullable<PlayerView['result']>;
+};
+type Match = (message: Received) => boolean;
 
 before(async () => {
   for (const store of stores) {
@@ -28,7 +38,7 @@ before(async () => {
     const wss = new WebSocketServer({ server });
     attachGameServer(wss, store);
     sockets.push(wss);
-    await new Promise((resolve) => server.listen(0, resolve));
+    await new Promise<void>((resolve) => server.listen(0, () => resolve()));
     servers.push(server);
   }
 });
@@ -38,27 +48,27 @@ after(() => {
   for (const store of stores) store.close();
 });
 
-async function open(instance) {
-  const ws = new WebSocket(`ws://127.0.0.1:${servers[instance].address().port}`);
-  const messages = [];
-  const waiting = new Set();
+async function open(instance: number) {
+  const ws = new WebSocket(`ws://127.0.0.1:${(servers[instance].address() as AddressInfo).port}`);
+  const messages: Received[] = [];
+  const waiting = new Set<() => void>();
   ws.on('message', (data) => {
-    messages.push(JSON.parse(data));
+    messages.push(JSON.parse(data.toString()) as Received);
     for (const check of waiting) check();
   });
-  await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject));
+  await new Promise<void>((resolve, reject) => ws.once('open', () => resolve()).once('error', reject));
   return {
     ws,
     messages,
-    send: (message) => ws.send(JSON.stringify(message)),
-    next: (match) => new Promise((resolve, reject) => {
+    send: (message: object) => ws.send(JSON.stringify(message)),
+    next: (match: Match) => new Promise<Received>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`Rien reçu : ${JSON.stringify(messages.at(-1))}`)), 12_000);
       const check = () => {
         const index = messages.findIndex(match);
         if (index === -1) return;
         clearTimeout(timer);
         waiting.delete(check);
-        resolve(messages.splice(0, index + 1).at(-1));
+        resolve(messages.splice(0, index + 1).at(-1)!);
       };
       waiting.add(check);
       check();
@@ -66,19 +76,19 @@ async function open(instance) {
   };
 }
 
-async function ask(instance, message) {
+async function ask(instance: number, message: object) {
   const client = await open(instance);
   client.send(message);
   const reply = await client.next(() => true);
   client.ws.close();
   return reply;
 }
-async function resume(instance, role, session) {
+async function resume(instance: number, role: Role, session: HostSession | PlayerSession) {
   const client = await open(instance);
   client.send({ ...session, type: 'resume', role });
   return client;
 }
-const phase = (name, index) => (m) => m.type === 'state' && m.phase === name && (index === undefined || m.index === index);
+const phase = (name: Phase, index?: number): Match => (m) => m.type === 'state' && m.phase === name && (index === undefined || m.index === index);
 
 test('une partie complète répartie sur deux instances', { timeout: 60_000 }, async () => {
   const hostSession = await ask(0, { type: 'create', quiz });
@@ -160,8 +170,8 @@ test('le score baisse avec le temps et récompense les séries', () => {
 
 test('parseQuiz retire les réponses vides sans décaler les bonnes', () => {
   const parsed = parseQuiz({ title: 'T', questions: [{ text: 'Q', choices: ['', 'x', '', 'y'], correct: [3] }] });
-  assert.deepEqual(parsed.quiz.questions[0].choices, ['x', 'y']);
-  assert.deepEqual(parsed.quiz.questions[0].correct, [1]);
+  assert.deepEqual(parsed.quiz?.questions[0].choices, ['x', 'y']);
+  assert.deepEqual(parsed.quiz?.questions[0].correct, [1]);
   assert.ok(parseQuiz({ title: 'T', questions: [{ text: 'Q', choices: ['x', 'y'], correct: [] }] }).error);
 });
 

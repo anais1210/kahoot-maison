@@ -17,4 +17,4 @@ function App() {
   return <JoinPage />;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')!).render(<App />);

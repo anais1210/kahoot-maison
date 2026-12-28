@@ -1,30 +1,33 @@
-import { parseQuiz } from '../shared/quiz.js';
+import type { HostSession, PlayerSession } from '../shared/protocol.js';
+import { parseQuiz, type Question, type Quiz } from '../shared/quiz.js';
 
-const read = (storage, key, fallback) => {
+export interface SavedQuiz extends Quiz { id: string }
+
+const read = <T,>(storage: Storage, key: string, fallback: T): T => {
   try {
-    return JSON.parse(storage.getItem(key)) ?? fallback;
+    return (JSON.parse(storage.getItem(key) ?? 'null') as T | null) ?? fallback;
   } catch {
     return fallback;
   }
 };
-const slot = (storage, key) => ({
-  get: () => read(storage, key, null),
-  set: (value) => storage.setItem(key, JSON.stringify(value)),
+const slot = <T,>(storage: Storage, key: string) => ({
+  get: () => read<T | null>(storage, key, null),
+  set: (value: T) => storage.setItem(key, JSON.stringify(value)),
   clear: () => storage.removeItem(key),
 });
 
 // L'animateur retrouve sa partie même après avoir fermé l'onglet ; côté joueur,
 // chaque onglet a sa propre session.
-export const hostSession = slot(localStorage, 'quiz-maison:host');
-export const playerSession = slot(sessionStorage, 'quiz-maison:player');
+export const hostSession = slot<HostSession>(localStorage, 'quiz-maison:host');
+export const playerSession = slot<PlayerSession>(sessionStorage, 'quiz-maison:player');
 
 const QUIZZES = 'quiz-maison:quizzes';
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-const q = (text, choices, correct, extra) => ({
+const q = (text: string, choices: string[], correct: number[], extra?: Partial<Question>): Question => ({
   text, choices, correct, image: '', duration: 20, points: 1, ...extra,
 });
-const SAMPLE = {
+const SAMPLE: SavedQuiz = {
   id: 'exemple',
   title: 'Culture générale : l’échauffement',
   questions: [
@@ -37,9 +40,9 @@ const SAMPLE = {
 };
 
 export const listQuizzes = () => read(localStorage, QUIZZES, [SAMPLE]);
-export const getQuiz = (id) => listQuizzes().find((quiz) => quiz.id === id);
+export const getQuiz = (id: string) => listQuizzes().find((quiz) => quiz.id === id);
 
-export function saveQuiz(quiz) {
+export function saveQuiz(quiz: Quiz & { id?: string }): SavedQuiz {
   const saved = { ...quiz, id: quiz.id ?? newId() };
   const quizzes = listQuizzes();
   const index = quizzes.findIndex((item) => item.id === saved.id);
@@ -49,11 +52,11 @@ export function saveQuiz(quiz) {
   return saved;
 }
 
-export function deleteQuiz(id) {
+export function deleteQuiz(id: string) {
   localStorage.setItem(QUIZZES, JSON.stringify(listQuizzes().filter((quiz) => quiz.id !== id)));
 }
 
-export function exportQuiz({ title, questions }) {
+export function exportQuiz({ title, questions }: Quiz) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify({ title, questions }, null, 2)], { type: 'application/json' }),
   );
@@ -64,14 +67,14 @@ export function exportQuiz({ title, questions }) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function importQuiz(file) {
-  let data;
+export async function importQuiz(file: File) {
+  let data: unknown;
   try {
     data = JSON.parse(await file.text());
   } catch {
     throw new Error('Ce fichier n’est pas un quiz exporté (JSON attendu).');
   }
   const { quiz, error } = parseQuiz(data);
-  if (error) throw new Error(error);
+  if (!quiz) throw new Error(error);
   return saveQuiz(quiz);
 }
