@@ -1,5 +1,6 @@
-import type { AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
-import type { RankedPlayer } from '../shared/protocol.js';
+import { useEffect, type AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
+import type { RankedPlayer, VisibleQuestion } from '../shared/protocol.js';
+import { choiceLabel } from '../shared/quiz.js';
 import { navigate } from './router.js';
 
 const SHAPES = [
@@ -55,4 +56,25 @@ export function Ranking({ players, showGain }: { players: RankedPlayer[]; showGa
       ))}
     </ol>
   );
+}
+
+/** Contenu d'une réponse : sa forme, son texte et sa photo éventuelle. */
+export function Choice({ question, index }: { question: VisibleQuestion; index: number }) {
+  const photo = question.choiceImages?.[index];
+  return (
+    <>
+      {photo && <img className="choice-photo" src={photo} alt={question.choices[index] ? '' : choiceLabel(question, index)} />}
+      <span className="choice-text"><Shape index={index} />{question.choices[index]}</span>
+    </>
+  );
+}
+
+export const answersClass = (question: VisibleQuestion, extra = '') =>
+  `answers ${extra} ${question.choiceImages?.some(Boolean) ? 'photos' : ''}`;
+
+/** Charge les photos des réponses pendant le décompte, pour qu'elles s'affichent sans attendre. */
+export function usePreload(question: VisibleQuestion) {
+  useEffect(() => {
+    for (const photo of question.choiceImages ?? []) if (photo) new Image().src = photo;
+  }, [question]);
 }

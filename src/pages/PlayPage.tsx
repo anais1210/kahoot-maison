@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { choiceLabel } from '../../shared/quiz.js';
 import type { RankedPlayer } from '../../shared/protocol.js';
-import { Connection, Countdown, Link, Logo, Message, Shape, formatScore, ordinal } from '../components.jsx';
+import { Connection, Countdown, Link, Logo, Message, Choice, answersClass, formatScore, ordinal, usePreload } from '../components.jsx';
 import { navigate } from '../router.js';
 import { useGame, useServerNow, type LivePlayer, type Send } from '../socket.js';
 import { playerSession } from '../storage.js';
@@ -64,7 +65,7 @@ function Screen({ view, me, online, send }: ScreenProps & { me: RankedPlayer }) 
         {status === 'good' && result && view.question.points > 0 && <p className="big-score">+{formatScore(result.gained)}</p>}
         {result && result.streak > 1 && <p>{result.streak} bonnes réponses d’affilée</p>}
         {status !== 'good' && (
-          <p>Il fallait répondre : <strong>{view.correct.map((i) => view.question.choices[i]).join(' ou ')}</strong></p>
+          <p>Il fallait répondre : <strong>{view.correct.map((i) => choiceLabel(view.question, i)).join(' ou ')}</strong></p>
         )}
         <p>Vous êtes {ordinal(me.rank)} sur {view.playerCount}</p>
       </main>
@@ -93,6 +94,7 @@ function Question({ view, online, send }: ScreenProps<Extract<LivePlayer, { phas
   const now = useServerNow(view);
   const [pending, setPending] = useState<number | null>(null);
   const { question } = view;
+  usePreload(question);
   const chosen = view.choice ?? pending;
   const remaining = view.endsAt - now;
 
@@ -108,7 +110,7 @@ function Question({ view, online, send }: ScreenProps<Extract<LivePlayer, { phas
   if (view.choice !== null) {
     return (
       <main className="feedback">
-        <div className={`answer c${view.choice}`}><Shape index={view.choice} />{question.choices[view.choice]}</div>
+        <div className={`answer c${view.choice}`}><Choice question={question} index={view.choice} /></div>
         <h1>C’est noté !</h1>
         <p>On attend les autres joueurs…</p>
       </main>
@@ -126,10 +128,10 @@ function Question({ view, online, send }: ScreenProps<Extract<LivePlayer, { phas
     <main className="stage">
       <h1 className="question">{question.text}</h1>
       <div className="timer-bar"><i style={{ transform: `scaleX(${remaining / (question.duration * 1000)})` }} /></div>
-      <div className="answers tall">
-        {question.choices.map((choice, i) => (
+      <div className={answersClass(question, 'tall')}>
+        {question.choices.map((_, i) => (
           <button key={i} className={`answer c${i}`} disabled={!online || chosen !== null} onClick={() => answer(i)}>
-            <Shape index={i} />{choice}
+            <Choice question={question} index={i} />
           </button>
         ))}
       </div>

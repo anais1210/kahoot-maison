@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ClientMessage, GameView, HostMessage, HostSession, HostView, PlayerMessage, PlayerSession, PlayerView, RequestMessage, ServerMessage,
 } from '../shared/protocol.js';
+import { isPhoto, type Quiz } from '../shared/quiz.js';
 
 /** Types propres à chaque rôle : session, vue reçue, messages autorisés. */
 interface Roles {
@@ -19,10 +20,25 @@ const parse = (event: MessageEvent<string>) => JSON.parse(event.data) as ServerM
 
 const url = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`;
 
-/** Envoie une demande unique (créer ou rejoindre) et attend la session. */
-export function request(message: Extract<RequestMessage, { type: 'create' }>): Promise<HostSession>;
-export function request(message: Extract<RequestMessage, { type: 'join' }>): Promise<PlayerSession>;
-export function request(message: RequestMessage): Promise<HostSession | PlayerSession> {
+export const joinGame = (message: Omit<Extract<RequestMessage, { type: 'join' }>, 'type'>) =>
+  request<PlayerSession>([{ type: 'join', ...message }]);
+
+/** Envoie d'abord les photos une à une, puis le quiz qui les désigne par leur numéro. */
+export function createGame(quiz: Quiz): Promise<HostSession> {
+  const photos: RequestMessage[] = [];
+  const detach = (image: string) => (isPhoto(image) ? `photo:${photos.push({ type: 'image', data: image }) - 1}` : image);
+  const light: Quiz = {
+    title: quiz.title,
+    questions: quiz.questions.map((question) => ({
+      ...question,
+      image: detach(question.image),
+      choiceImages: (question.choiceImages ?? []).map(detach),
+    })),
+  };
+  return request<HostSession>([...photos, { type: 'create', quiz: light }], photos.length ? 90_000 : 15_000);
+}
+
+function request<T extends HostSession>(messages: RequestMessage[], timeout = 15_000): Promise<T> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url());
     const fail = (text: string) => {
@@ -30,8 +46,8 @@ export function request(message: RequestMessage): Promise<HostSession | PlayerSe
       reject(new Error(text));
       socket.close();
     };
-    const timer = setTimeout(() => fail('Le serveur ne répond pas, réessayez.'), 15_000);
-    socket.onopen = () => socket.send(JSON.stringify(message));
+    const timer = setTimeout(() => fail('Le serveur ne répond pas, réessayez.'), timeout);
+    socket.onopen = () => messages.forEach((message) => socket.send(JSON.stringify(message)));
     socket.onclose = () => fail('Connexion au serveur impossible, réessayez.');
     socket.onmessage = (event) => {
       const reply = parse(event);
@@ -39,7 +55,7 @@ export function request(message: RequestMessage): Promise<HostSession | PlayerSe
       if (reply.type === 'session') {
         const { type: _, ...data } = reply;
         clearTimeout(timer);
-        resolve(data);
+        resolve(data as unknown as T); // le serveur répond selon la demande
         socket.close();
       }
     };

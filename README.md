@@ -19,6 +19,25 @@ sur les téléphones du même Wi-Fi. Redis est inutile : les parties restent en 
 Pour tester avec un vrai Redis :
 `TEST_REDIS_URL=redis://localhost:6379 npm test`.
 
+## Importer un quiz
+
+Dans « Mes quiz > Importer », collez du texte : la question, une réponse par ligne, une étoile devant
+la bonne, et une ligne vide entre deux questions.
+
+```
+Quelle est la capitale de l'Italie ?
+Milan
+* Rome
+Naples
+
+La Terre est plate.
+Vrai
+* Faux
+```
+
+Des cellules de tableur (question, puis réponses dans les colonnes suivantes) et les fichiers
+`.json` exportés par le site fonctionnent aussi.
+
 ## Déployer sur Vercel
 
 1. Envoyez le projet sur GitHub, puis importez-le sur <https://vercel.com/new>
@@ -37,6 +56,8 @@ Les WebSockets demandent Fluid compute, actif par défaut sur les nouveaux proje
 - `server/game.ts` : règles du jeu, scores, et ce que chacun a le droit de voir.
 - `server/connection.ts` : connexions et diffusion en direct.
 - `server/store.ts` : stockage Redis, ou en mémoire en local.
+- `server/images.ts` : photos, gardées à part dans Redis le temps de la partie.
+- `shared/text.ts` : lecture des quiz importés en texte.
 - `shared/quiz.ts` : validation des quiz, commune au navigateur et au serveur.
 - `shared/protocol.ts` : types des messages WebSocket.
 - `src/` : l'interface.
@@ -47,7 +68,8 @@ se reconnecte seul en retrouvant sa place.
 
 ## À savoir
 
-- Les quiz sont enregistrés dans le navigateur : exportez-les en JSON pour les garder ou les partager.
+- Les quiz et leurs photos sont enregistrés dans le navigateur (IndexedDB) : exportez-les pour les garder ou les partager.
+- Les photos sont réduites dans le navigateur avant l'envoi, à environ 190 Ko au plus.
 - La partie avance grâce à l'écran de l'animateur. S'il se ferme, elle attend son retour (« Mes quiz »).
 - Une partie est effacée après 4 heures. 200 joueurs au maximum, limite fixée dans `shared/quiz.ts`.
 - Score : de 1000 à 500 points selon la rapidité, plus 100 par bonne réponse d'affilée (500 au plus).

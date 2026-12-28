@@ -4,7 +4,10 @@ export interface Question {
   choices: string[];
   /** Positions des bonnes réponses dans `choices`. */
   correct: number[];
+  /** Adresse https, photo intégrée (data URL) ou chaîne vide. */
   image: string;
+  /** Une photo par réponse, dans le même ordre ; chaîne vide s'il n'y en a pas. */
+  choiceImages: string[];
   duration: number;
   points: number;
 }
@@ -17,6 +20,8 @@ export interface Quiz {
 export type ParseResult = { quiz: Quiz; error?: undefined } | { quiz?: undefined; error: string };
 
 export const LIMITS = { title: 80, question: 200, choice: 90, questions: 50, name: 16, players: 200 };
+/** Taille maximale d'une photo encodée, soit environ 190 Ko. */
+export const MAX_PHOTO_CHARS = 260_000;
 export const DURATIONS = [5, 10, 20, 30, 45, 60, 90, 120];
 export const POINTS = [1, 2, 0];
 export const AVATARS = ['🦊', '🐸', '🐙', '🦉', '🐝', '🦄', '🐢', '🐧', '🦖', '🐌', '🦀', '🐨'];
@@ -26,6 +31,24 @@ export const GRACE_MS = 600;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 const text = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+
+export const isPhoto = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_PHOTO_CHARS && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value);
+
+/** `photo:3` désigne la quatrième photo envoyée avant la création de la partie. */
+export const PHOTO_REF = /^photo:(\d+)$/;
+
+const image = (value: unknown): string | null => {
+  if (value === undefined || value === null || value === '') return '';
+  if (isPhoto(value)) return value;
+  const address = text(value);
+  if (address.length <= 1000 && (/^https:\/\//i.test(address) || PHOTO_REF.test(address))) return address;
+  return null;
+};
+
+/** Texte d'une réponse, y compris quand elle se résume à une photo. */
+export const choiceLabel = (question: Pick<Question, 'choices'>, index: number) =>
+  question.choices[index] || `la photo ${index + 1}`;
 
 /** Renvoie { quiz } nettoyé, ou { error } avec un message affichable. */
 export function parseQuiz(input: unknown): ParseResult {
@@ -49,27 +72,32 @@ export function parseQuiz(input: unknown): ParseResult {
     if (label.length > LIMITS.question) return fail('l’énoncé est trop long.');
 
     const rawChoices: unknown[] = Array.isArray(raw.choices) ? raw.choices.slice(0, 4) : [];
+    const rawImages: unknown[] = Array.isArray(raw.choiceImages) ? raw.choiceImages : [];
     const choices: string[] = [];
+    const choiceImages: string[] = [];
+    let badImage = false;
     const correct: number[] = [];
     rawChoices.forEach((choice, index) => {
       const value = text(choice);
-      if (!value) return;
+      const photo = image(rawImages[index]);
+      if (photo === null) badImage = true;
+      if (!value && !photo) return;
       if (Array.isArray(raw.correct) && raw.correct.includes(index)) correct.push(choices.length);
       choices.push(value);
+      choiceImages.push(photo ?? '');
     });
     if (choices.length < 2) return fail('il faut au moins deux réponses.');
     if (choices.some((c) => c.length > LIMITS.choice)) return fail('une réponse est trop longue.');
     if (!correct.length) return fail('cochez au moins une bonne réponse.');
 
-    const image = text(raw.image);
-    if (image && (!/^https:\/\//i.test(image) || image.length > 1000)) {
-      return fail('l’adresse de l’image doit commencer par https://');
-    }
+    const picture = image(raw.image);
+    if (picture === null || badImage) return fail('une photo n’est pas valide, ajoutez-la à nouveau.');
     questions.push({
       text: label,
       choices,
       correct,
-      image,
+      image: picture,
+      choiceImages,
       duration: DURATIONS.find((d) => d === raw.duration) ?? 20,
       points: POINTS.find((p) => p === raw.points) ?? 1,
     });

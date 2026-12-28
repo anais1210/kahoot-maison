@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { VisibleQuestion } from '../../shared/protocol.js';
 import { GRACE_MS } from '../../shared/quiz.js';
-import { Connection, Countdown, Link, Logo, Message, Ranking, Shape, formatPin, formatScore, plural } from '../components.jsx';
+import { Connection, Countdown, Link, Logo, Message, Choice, Ranking, answersClass, formatPin, formatScore, plural, usePreload } from '../components.jsx';
 import { navigate } from '../router.js';
 import { useGame, useServerNow, type LiveHost, type Send } from '../socket.js';
 import { hostSession } from '../storage.js';
@@ -113,6 +113,7 @@ const Picture = ({ question }: { question: VisibleQuestion }) => (question.image
 function Question({ view, online, advance }: ScreenProps<During<'question'>>) {
   const now = useServerNow(view);
   const { question } = view;
+  usePreload(question);
   const ready = now >= view.startsAt;
   const remaining = Math.max(0, view.endsAt - now);
 
@@ -133,9 +134,9 @@ function Question({ view, online, advance }: ScreenProps<During<'question'>>) {
             <Picture question={question} />
             <p className="figure"><strong>{view.answered}/{view.playerCount}</strong>réponses</p>
           </div>
-          <div className="answers">
-            {question.choices.map((choice, i) => (
-              <div key={i} className={`answer c${i}`}><Shape index={i} />{choice}</div>
+          <div className={answersClass(question)}>
+            {question.choices.map((_, i) => (
+              <div key={i} className={`answer c${i}`}><Choice question={question} index={i} /></div>
             ))}
           </div>
           <button className="button end" disabled={!online} onClick={advance}>Terminer la question</button>
@@ -152,9 +153,9 @@ function Reveal({ view, online, advance }: ScreenProps<During<'reveal'>>) {
     <main className="stage">
       <h1 className="question">{question.text}</h1>
       <div className="results">
-        {question.choices.map((choice, i) => (
+        {question.choices.map((_, i) => (
           <div key={i} className={`result ${correct.includes(i) ? 'good' : 'bad'}`}>
-            <div className={`answer c${i}`}><Shape index={i} /><span>{choice}</span>{correct.includes(i) && <b>Bonne réponse</b>}</div>
+            <div className={`answer c${i}`}><Choice question={question} index={i} />{correct.includes(i) && <b>Bonne réponse</b>}</div>
             <div className="bar"><i className={`c${i}`} style={{ width: `${(counts[i] / max) * 100}%` }} /></div>
             <strong>{counts[i]}</strong>
           </div>

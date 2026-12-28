@@ -21,11 +21,11 @@ const slot = <T,>(storage: Storage, key: string) => ({
 export const hostSession = slot<HostSession>(localStorage, 'quiz-maison:host');
 export const playerSession = slot<PlayerSession>(sessionStorage, 'quiz-maison:player');
 
-const QUIZZES = 'quiz-maison:quizzes';
+const OLD_QUIZZES = 'quiz-maison:quizzes';
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 const q = (text: string, choices: string[], correct: number[], extra?: Partial<Question>): Question => ({
-  text, choices, correct, image: '', duration: 20, points: 1, ...extra,
+  text, choices, correct, image: '', choiceImages: choices.map(() => ''), duration: 20, points: 1, ...extra,
 });
 const SAMPLE: SavedQuiz = {
   id: 'exemple',
@@ -39,22 +39,47 @@ const SAMPLE: SavedQuiz = {
   ],
 };
 
-export const listQuizzes = () => read(localStorage, QUIZZES, [SAMPLE]);
-export const getQuiz = (id: string) => listQuizzes().find((quiz) => quiz.id === id);
+// IndexedDB plutôt que localStorage : les photos dépasseraient vite ses 5 Mo.
+interface Row extends SavedQuiz { createdAt: number }
 
-export function saveQuiz(quiz: Quiz & { id?: string }): SavedQuiz {
-  const saved = { ...quiz, id: quiz.id ?? newId() };
-  const quizzes = listQuizzes();
-  const index = quizzes.findIndex((item) => item.id === saved.id);
-  if (index === -1) quizzes.unshift(saved);
-  else quizzes[index] = saved;
-  localStorage.setItem(QUIZZES, JSON.stringify(quizzes));
-  return saved;
+let database: Promise<IDBDatabase> | undefined;
+const openDatabase = () => (database ??= new Promise<IDBDatabase>((resolve, reject) => {
+  const opening = indexedDB.open('quiz-maison', 1);
+  opening.onupgradeneeded = () => {
+    const store = opening.result.createObjectStore('quizzes', { keyPath: 'id' });
+    // Première ouverture : reprend les quiz déjà enregistrés, ou l'exemple.
+    read<SavedQuiz[]>(localStorage, OLD_QUIZZES, [SAMPLE]).forEach((quiz, i) => {
+      store.put({ ...quiz, createdAt: -i } satisfies Row);
+    });
+  };
+  opening.onsuccess = () => resolve(opening.result);
+  opening.onerror = () => reject(new Error('Ce navigateur bloque l’enregistrement des quiz.'));
+}));
+
+async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const transaction = (await openDatabase()).transaction('quizzes', mode);
+  const request = action(transaction.objectStore('quizzes'));
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(new Error('Enregistrement impossible : l’espace du navigateur est peut-être plein.'));
+  });
 }
 
-export function deleteQuiz(id: string) {
-  localStorage.setItem(QUIZZES, JSON.stringify(listQuizzes().filter((quiz) => quiz.id !== id)));
+export async function listQuizzes(): Promise<SavedQuiz[]> {
+  const rows = await run<Row[]>('readonly', (store) => store.getAll());
+  return rows.sort((a, b) => b.createdAt - a.createdAt);
 }
+
+export const getQuiz = (id: string) => run<Row | undefined>('readonly', (store) => store.get(id));
+
+export async function saveQuiz(quiz: Quiz & { id?: string }): Promise<SavedQuiz> {
+  const previous = quiz.id ? await getQuiz(quiz.id) : undefined;
+  const row: Row = { ...quiz, id: quiz.id ?? newId(), createdAt: previous?.createdAt ?? Date.now() };
+  await run('readwrite', (store) => store.put(row));
+  return row;
+}
+
+export const deleteQuiz = (id: string) => run('readwrite', (store) => store.delete(id));
 
 export function exportQuiz({ title, questions }: Quiz) {
   const url = URL.createObjectURL(

@@ -11,6 +11,7 @@ export interface PlayerSession extends HostSession { id: string }
 export interface Step { phase: Phase; index: number }
 
 export type RequestMessage =
+  | { type: 'image'; data: string }
   | { type: 'create'; quiz: Quiz }
   | { type: 'join'; pin: string; name: string; avatar: string };
 

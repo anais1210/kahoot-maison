@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type {
   AnswerResult, BaseView, ErrorCode, GameView, HostSession, Phase, PhaseView, PlayerSession, RankedPlayer, Step,
 } from '../shared/protocol.js';
-import { AVATARS, GRACE_MS, LIMITS, parseQuiz, type Question, type Quiz } from '../shared/quiz.js';
+import { AVATARS, GRACE_MS, LIMITS, PHOTO_REF, parseQuiz, type Question, type Quiz } from '../shared/quiz.js';
 import type { Store } from './store.js';
 
 export const READY_MS = 4000; // temps de lecture avant l'ouverture des réponses
@@ -83,9 +83,21 @@ export class GameService {
     return raw ? (JSON.parse(raw) as T) : null;
   }
 
-  async create(input: unknown): Promise<HostSession> {
+  /** `photos` : adresses des photos déjà enregistrées, désignées par `photo:N` dans le quiz. */
+  async create(input: unknown, photos: string[] = []): Promise<HostSession> {
     const { quiz, error } = parseQuiz(input);
     if (!quiz) throw new GameError(error);
+    const resolve = (image: string) => {
+      const ref = PHOTO_REF.exec(image);
+      if (!ref) return image;
+      const address = photos[Number(ref[1])];
+      if (!address) throw new GameError('Une photo n’a pas été reçue, réessayez.');
+      return address;
+    };
+    for (const question of quiz.questions) {
+      question.image = resolve(question.image);
+      question.choiceImages = question.choiceImages.map(resolve);
+    }
     const token = randomUUID();
     for (let attempt = 0; attempt < 10; attempt++) {
       const pin = String(randomInt(100000, 1000000));
@@ -188,7 +200,7 @@ export class GameService {
     const [state, meta] = await Promise.all([this.#json<State>(k.state), this.#json<Meta>(k.meta)]);
     if (!meta || state?.phase !== 'question' || state.index !== index) throw new GameError('Trop tard !', 'late');
     if (now < state.startsAt || now > state.endsAt + GRACE_MS) throw new GameError('Trop tard !', 'late');
-    if (typeof choice !== 'number' || !meta.quiz.questions[state.index].choices[choice]) {
+    if (typeof choice !== 'number' || meta.quiz.questions[state.index].choices[choice] === undefined) {
       throw new GameError('Réponse inconnue.');
     }
 

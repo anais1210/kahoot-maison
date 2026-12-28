@@ -1,20 +1,23 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Logo, Message, formatPin, plural } from '../components.jsx';
 import { navigate } from '../router.js';
-import { errorText, request } from '../socket.js';
-import { deleteQuiz, exportQuiz, hostSession, importQuiz, listQuizzes, type SavedQuiz } from '../storage.js';
+import { createGame, errorText } from '../socket.js';
+import { deleteQuiz, exportQuiz, hostSession, listQuizzes, type SavedQuiz } from '../storage.js';
 
 export default function QuizListPage() {
-  const [quizzes, setQuizzes] = useState(listQuizzes);
+  const [quizzes, setQuizzes] = useState<SavedQuiz[] | null>(null);
   const [error, setError] = useState('');
   const [launching, setLaunching] = useState<string | null>(null);
   const current = hostSession.get();
+
+  const refresh = () => listQuizzes().then(setQuizzes, (problem) => setError(errorText(problem)));
+  useEffect(() => { refresh(); }, []);
 
   async function launch(quiz: SavedQuiz) {
     setLaunching(quiz.id);
     setError('');
     try {
-      hostSession.set(await request({ type: 'create', quiz }));
+      hostSession.set(await createGame(quiz));
       navigate('/animer');
     } catch (problem) {
       setError(errorText(problem));
@@ -22,23 +25,10 @@ export default function QuizListPage() {
     }
   }
 
-  async function onImport(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    try {
-      await importQuiz(file);
-      setQuizzes(listQuizzes());
-      setError('');
-    } catch (problem) {
-      setError(errorText(problem));
-    }
-  }
-
-  function remove(quiz: SavedQuiz) {
+  async function remove(quiz: SavedQuiz) {
     if (!confirm(`Supprimer « ${quiz.title} » ? Cette action est définitive.`)) return;
-    deleteQuiz(quiz.id);
-    setQuizzes(listQuizzes());
+    await deleteQuiz(quiz.id);
+    await refresh();
   }
 
   return (
@@ -51,9 +41,7 @@ export default function QuizListPage() {
         <div className="heading">
           <h1>Mes quiz</h1>
           <div className="actions">
-            <label className="button">Importer
-              <input type="file" accept="application/json,.json" className="visually-hidden" onChange={onImport} />
-            </label>
+            <Link to="/quiz/importer" className="button">Importer</Link>
             <Link to="/quiz/nouveau" className="button primary">Nouveau quiz</Link>
           </div>
         </div>
@@ -61,9 +49,9 @@ export default function QuizListPage() {
           <p className="resume">Partie {formatPin(current.pin)} en cours. <Link to="/animer">Reprendre l’animation</Link></p>
         )}
         <Message>{error}</Message>
-        {quizzes.length === 0 && <p>Aucun quiz pour l’instant. Créez le premier !</p>}
+        {quizzes?.length === 0 && <p>Aucun quiz pour l’instant. Créez le premier !</p>}
         <ul className="quizzes">
-          {quizzes.map((quiz) => (
+          {quizzes?.map((quiz) => (
             <li key={quiz.id}>
               <div>
                 <h2>{quiz.title}</h2>

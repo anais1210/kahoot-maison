@@ -1,6 +1,8 @@
 import type { WebSocket, WebSocketServer } from 'ws';
+import { isPhoto } from '../shared/quiz.js';
 import type { ClientMessage, ServerMessage, Untrusted } from '../shared/protocol.js';
 import { GameError, GameService, type Client, type GameEvent } from './game.js';
+import { saveImage } from './images.js';
 import type { Store } from './store.js';
 
 interface Room {
@@ -8,12 +10,13 @@ interface Room {
   queue: Promise<void>;
   ready: Promise<() => Promise<void>>;
 }
-interface Session { client: Client | null; ready: boolean }
+interface Session { client: Client | null; ready: boolean; photos: string[]; photoChars: number }
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : error);
 
 const PING_MS = 25_000;
 const MAX_MESSAGES = 40; // par tranche de 10 s et par connexion
+const MAX_PHOTOS_CHARS = 16_000_000; // total envoyé pour une partie
 
 const send = (ws: WebSocket, message: ServerMessage) => {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
@@ -77,7 +80,16 @@ function serve(wss: WebSocketServer, store: Store) {
   }
 
   async function handle(ws: WebSocket, session: Session, message: Untrusted<ClientMessage>): Promise<void> {
-    if (message.type === 'create') return send(ws, { type: 'session', ...(await game.create(message.quiz)) });
+    if (message.type === 'image') {
+      if (!isPhoto(message.data)) throw new GameError('Une photo n’est pas valide.');
+      session.photoChars += message.data.length;
+      if (session.photoChars > MAX_PHOTOS_CHARS) throw new GameError('Ce quiz contient trop de photos.');
+      session.photos.push(await saveImage(store, message.data));
+      return;
+    }
+    if (message.type === 'create') {
+      return send(ws, { type: 'session', ...(await game.create(message.quiz, session.photos)) });
+    }
     if (message.type === 'join') return send(ws, { type: 'session', ...(await game.join(message)) });
     if (message.type === 'resume') {
       if (session.client) return;
@@ -106,7 +118,7 @@ function serve(wss: WebSocketServer, store: Store) {
   }
 
   wss.on('connection', (ws) => {
-    const session: Session = { client: null, ready: false };
+    const session: Session = { client: null, ready: false, photos: [], photoChars: 0 };
     let queue = Promise.resolve();
     let alive = true;
     let windowStart = Date.now();
@@ -125,17 +137,15 @@ function serve(wss: WebSocketServer, store: Store) {
         windowStart = Date.now();
         received = 0;
       }
-      if (++received > MAX_MESSAGES) return ws.close(1008);
-
       queue = queue.then(async () => {
         try {
-          let message: Untrusted<ClientMessage> | null;
+          let message: Untrusted<ClientMessage> | null | undefined;
           try {
             message = JSON.parse(data.toString());
-          } catch {
-            throw new GameError('Message illisible.');
-          }
-          if (message && typeof message === 'object') await handle(ws, session, message);
+          } catch { /* signalé plus bas */ }
+          if (message?.type !== 'image' && ++received > MAX_MESSAGES) return ws.close(1008);
+          if (!message || typeof message !== 'object') throw new GameError('Message illisible.');
+          await handle(ws, session, message);
         } catch (error) {
           const known = error instanceof GameError;
           if (!known) console.error(error);

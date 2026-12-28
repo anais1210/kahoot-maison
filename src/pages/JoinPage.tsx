@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { AVATARS, LIMITS } from '../../shared/quiz.js';
 import { Link, Logo, Message } from '../components.jsx';
 import { navigate } from '../router.js';
-import { errorText, request } from '../socket.js';
+import { errorText, joinGame } from '../socket.js';
 import { playerSession } from '../storage.js';
 
 export default function JoinPage() {
@@ -18,7 +18,7 @@ export default function JoinPage() {
     setBusy(true);
     setError('');
     try {
-      playerSession.set(await request({ type: 'join', pin, name, avatar }));
+      playerSession.set(await joinGame({ pin, name, avatar }));
       navigate('/jouer');
     } catch (problem) {
       setError(errorText(problem));

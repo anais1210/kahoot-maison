@@ -6,8 +6,10 @@ import type { HostSession, HostView, Phase, PlayerSession, PlayerView, Role } fr
 import { WebSocket, WebSocketServer } from 'ws';
 import { attachGameServer } from '../server/connection.js';
 import { scoreAnswer } from '../server/game.js';
+import { serveImage } from '../server/images.js';
 import { MemoryStore, RedisStore, createStore } from '../server/store.js';
 import { parseQuiz } from '../shared/quiz.js';
+import { parseText } from '../shared/text.js';
 
 const quiz = {
   title: 'Test',
@@ -34,7 +36,7 @@ type Match = (message: Received) => boolean;
 
 before(async () => {
   for (const store of stores) {
-    const server = http.createServer();
+    const server = http.createServer((req, res) => void serveImage(store, req, res));
     const wss = new WebSocketServer({ server });
     attachGameServer(wss, store);
     sockets.push(wss);
@@ -177,4 +179,44 @@ test('parseQuiz retire les réponses vides sans décaler les bonnes', () => {
 
 test('sur Vercel, Redis est obligatoire', () => {
   assert.equal(createStore({ VERCEL: '1' }), null);
+});
+
+test('les photos envoyées sont servies par une autre instance', async () => {
+  const bytes = Buffer.from('fausse photo');
+  const data = `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  const question = { text: 'Q', choices: ['', 'b'], choiceImages: ['photo:0', ''], correct: [0] };
+  const client = await open(0);
+  client.send({ type: 'image', data });
+  client.send({ type: 'create', quiz: { title: 'T', questions: [question] } });
+  const host = await client.next((m) => m.type === 'session');
+  client.ws.close();
+  const player = await ask(0, { type: 'join', pin: host.pin, name: 'Ana' });
+  const screen = await resume(1, 'host', host);
+  screen.send({ type: 'advance', from: await screen.next(phase('lobby')) });
+  const view = await screen.next(phase('question'));
+  const address = (view.question as { choiceImages?: string[] }).choiceImages![0];
+  screen.ws.close();
+  assert.ok(player.id);
+
+  const base = `http://127.0.0.1:${(servers[1].address() as AddressInfo).port}`;
+  const response = await fetch(base + address);
+  assert.equal(response.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  assert.equal((await fetch(`${base}/api/ws?image=${'0'.repeat(36)}`)).status, 404);
+
+  assert.match((await ask(0, { type: 'image', data: 'data:image/svg+xml;base64,AAAA' })).message, /pas valide/);
+  assert.match((await ask(0, { type: 'create', quiz: { title: 'T', questions: [question] } })).message, /pas été reçue/);
+});
+
+test('import en texte simple', () => {
+  const { quiz } = parseText('T', '1. Capitale ?\r\nMilan\r\n* Rome\r\n\r\n\r\nPremiers ?\n- *2\n- 4\n* - 5\nc) 7 ✅\n');
+  assert.deepEqual(quiz?.questions.map((q) => [q.text, q.choices, q.correct]), [
+    ['Capitale ?', ['Milan', 'Rome'], [1]],
+    ['Premiers ?', ['2', '4', '5', '7'], [0, 2, 3]],
+  ]);
+  const sheet = parseText('T', 'Un ?\ta\t*b\nDeux ?\t*c\td\t\t');
+  assert.deepEqual(sheet.quiz?.questions.map((q) => q.correct), [[1], [0]]);
+  assert.match(parseText('T', 'Q ?\na\nb').error!, /étoile/);
+  assert.match(parseText('T', 'Q ?\n*a\nb\nc\nd\ne').error!, /4 réponses/);
+  assert.match(parseText('T', '').error!, /au moins une question/);
 });

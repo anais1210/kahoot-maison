@@ -21,7 +21,7 @@ h2 { font-size: 1.25rem; line-height: 1.2; font-weight: 700; overflow-wrap: anyw
 a { color: inherit; text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-.visually-hidden { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.visually-hidden:not([type=radio], [type=checkbox]) { position: absolute; opacity: 0; width: 1px; min-height: 0; height: 1px; margin: 0; padding: 0; }
 .button:has(.visually-hidden:focus-visible) { outline: 3px solid var(--blue); outline-offset: 3px; }
 
 /* Structure */
@@ -42,7 +42,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .aside { color: var(--soft); font-size: .95rem; }
 
 /* Commandes */
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); font-weight: 700; text-decoration: none; cursor: pointer; }
+.button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); font-weight: 700; text-decoration: none; cursor: pointer; }
 .button:hover { background: #fff; }
 .button.primary { background: var(--ink); color: #fff; }
 .button.primary:hover { background: #3a3258; }
@@ -76,12 +76,19 @@ legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
 .resume { padding: 12px 16px; border-radius: 12px; background: var(--yellow); }
 .title-field input { font-size: 1.4rem; }
 .choices-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-.choice-edit { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; }
+.choice-edit { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 12px; padding: 10px 14px; border-radius: 14px; }
 .choice-edit input:not([type=checkbox]) { flex: 1; min-width: 0; margin: 0; border-color: transparent; color: var(--ink); }
 .choice-edit input[type=checkbox] { width: 28px; height: 28px; flex: none; accent-color: var(--ink); cursor: pointer; }
 .options { display: flex; gap: 14px; flex-wrap: wrap; }
 .options label { flex: 1 1 140px; }
 .options .grow { flex: 3 1 260px; }
+
+.rules { padding-left: 1.2em; list-style: disc; }
+.photo-picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.photo-picker img { height: 110px; max-width: 100%; border-radius: 12px; background: #fff; object-fit: contain; }
+.choice-edit .photo-picker { width: 100%; }
+.choice-edit .photo-picker img { height: 72px; }
+.photo-picker .button { color: var(--ink); min-height: 40px; padding: 6px 14px; font-size: .95rem; }
 
 /* Réponses : une couleur et une forme chacune */
 .c0 { background: var(--red); color: #fff; }
@@ -95,6 +102,16 @@ button.answer { cursor: pointer; }
 button.answer:active { transform: scale(.98); }
 button.answer:disabled { opacity: .55; }
 .answers.tall { flex: 1; grid-auto-rows: 1fr; }
+
+.choice-text { display: flex; align-items: center; gap: inherit; min-width: 0; }
+.choice-photo { display: block; border-radius: 10px; background: #fff; object-fit: contain; }
+.answers .choice-photo { width: 100%; height: clamp(110px, 26vh, 260px); }
+.answers.photos .answer { flex-direction: column; align-items: stretch; justify-content: center; padding: 12px; gap: 10px; }
+.host .answers.photos { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.host .stage:has(.photos) .picture { max-height: 22vh; }
+.answers.tall .choice-photo { flex: 1 1 90px; height: 90px; min-height: 0; }
+.result .choice-photo { width: 88px; height: 64px; flex: none; }
+.feedback .choice-photo { width: 120px; height: 90px; }
 
 /* Écran de l'animateur */
 .invite { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(20px, 4vw, 40px); border-radius: 24px; background: var(--ink); color: #fff; font-size: 1.2rem; }
