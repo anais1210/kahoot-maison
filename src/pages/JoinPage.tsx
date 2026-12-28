@@ -1,8 +1,8 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AVATARS, LIMITS } from '../../shared/quiz.js';
 import { Link, Logo, Message } from '../components.jsx';
-import { readPhoto } from '../photo.js';
 import { navigate } from '../router.js';
+import { SelfiePicker } from '../SelfiePicker.jsx';
 import { errorText, joinGame } from '../socket.js';
 import { playerSession } from '../storage.js';
 
@@ -28,19 +28,6 @@ export default function JoinPage() {
     }
   }
 
-  async function pickPhoto(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    setError('');
-    try {
-      setPhoto(await readPhoto(file, 320, true));
-    } catch (problem) {
-      setError(errorText(problem));
-    }
-    input.value = '';
-  }
-
   return (
     <div className="page join">
       <header className="topbar">
@@ -60,23 +47,25 @@ export default function JoinPage() {
             <input maxLength={LIMITS.name} autoComplete="nickname" required autoFocus={invited}
               value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <div className="photo-picker">
-            {photo && <img className="avatar" src={photo} alt="Votre photo" />}
-            <label className="button">{photo ? 'Changer la photo' : 'Jouer avec ma photo'}
-              <input type="file" accept="image/*" className="visually-hidden" onChange={pickPhoto} />
-            </label>
-            {photo && <button type="button" className="button" onClick={() => setPhoto('')}>Retirer</button>}
-          </div>
-          {!photo && <fieldset className="avatars">
-            <legend>Ou choisissez une mascotte</legend>
-            {AVATARS.map((item) => (
-              <label key={item}>
-                <input type="radio" name="avatar" checked={item === avatar} onChange={() => setAvatar(item)} />
-                <span>{item}</span>
-              </label>
-            ))}
-          </fieldset>}
-          {photo && <p className="aside">Votre photo sera visible par les participants, puis effacée après 4 heures.</p>}
+          <SelfiePicker photo={photo} fallback={avatar} onChange={setPhoto} />
+          {photo ? (
+            <p className="aside">
+              Votre photo sera visible par les participants, puis effacée après 4 heures.{' '}
+              <button type="button" className="link" onClick={() => setPhoto('')}>Retirer ma photo</button>
+            </p>
+          ) : (
+            <details>
+              <summary>Jouer plutôt avec une mascotte</summary>
+              <fieldset className="avatars" aria-label="Mascotte">
+                {AVATARS.map((item) => (
+                  <label key={item}>
+                    <input type="radio" name="avatar" checked={item === avatar} onChange={() => setAvatar(item)} />
+                    <span>{item}</span>
+                  </label>
+                ))}
+              </fieldset>
+            </details>
+          )}
           <Message>{error}</Message>
           <button className="button primary big" disabled={busy}>{busy ? 'Connexion…' : 'Rejoindre'}</button>
         </form>

@@ -47,14 +47,13 @@ export const Countdown = ({ seconds }: { seconds: number }) => (
 export const Avatar = ({ value }: { value: string }) =>
   isPhotoAddress(value) ? <img className="avatar" src={value} alt="" /> : <span>{value}</span>;
 
-export function Ranking({ players, showGain }: { players: RankedPlayer[]; showGain?: boolean }) {
+export function Ranking({ players }: { players: RankedPlayer[] }) {
   return (
     <ol className="ranking">
       {players.map((player, i) => (
         <li key={player.id} style={{ '--i': i } as CSSProperties}>
           <span className="rank">{player.rank}</span>
           <span className="who"><Avatar value={player.avatar} /> {player.name}</span>
-          {showGain && player.gained > 0 && <span className="gain">+{formatScore(player.gained)}</span>}
           <strong>{formatScore(player.score)}</strong>
         </li>
       ))}

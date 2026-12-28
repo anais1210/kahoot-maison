@@ -1,10 +1,10 @@
 import { MAX_PHOTO_CHARS } from '../shared/quiz.js';
 
-/** Réduit une photo de l'appareil en JPEG léger, sous forme de data URL. */
-export async function readPhoto(file: File, maxSide: number, square = false): Promise<string> {
+/** Réduit une photo, ou l'image en cours d'une vidéo, en JPEG léger, sous forme de data URL. */
+export async function readPhoto(source: File | HTMLVideoElement, maxSide: number, square = false): Promise<string> {
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file);
+    bitmap = await createImageBitmap(source);
   } catch {
     throw new Error('Cette photo n’est pas lisible par le navigateur. Essayez en JPG ou en PNG.');
   }

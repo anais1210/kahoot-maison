@@ -90,6 +90,21 @@ legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
 .choice-edit .photo-picker img { height: 72px; }
 .photo-picker .button { color: var(--ink); min-height: 40px; padding: 6px 14px; font-size: .95rem; }
 
+.selfie { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.selfie .stack { flex: 1; gap: 8px; min-width: 170px; }
+.selfie .message { width: 100%; }
+.selfie-frame { width: 116px; height: 116px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%; border: 4px solid var(--ink); background: var(--paper); font-size: 3.6rem; line-height: 1; }
+.selfie-frame img { width: 100%; height: 100%; object-fit: cover; }
+.button.accent { background: var(--yellow); }
+.button.accent:hover { background: #ffc545; }
+.link { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.camera { width: min(92vw, 420px); padding: 20px; border: 0; border-radius: 22px; background: var(--card); color: var(--ink); text-align: center; }
+.camera::backdrop { background: #211c33d9; }
+.camera video { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; background: var(--ink); transform: scaleX(-1); }
+.camera p { margin: 14px 0; }
+.camera .actions { justify-content: center; }
+
 /* Réponses : une couleur et une forme chacune */
 .c0 { background: var(--red); color: #fff; }
 .c1 { background: var(--blue); color: #fff; }
@@ -140,14 +155,38 @@ button.answer:disabled { opacity: .55; }
 .rank { width: 2ch; font-weight: 800; }
 .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .gain { color: var(--green); font-size: 1rem; font-weight: 700; }
-.podium { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 10px; min-height: 380px; }
-.step { flex: 0 1 240px; min-width: 0; display: grid; justify-items: center; text-align: center; overflow-wrap: anywhere; }
+.podium { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 10px; min-height: 480px; overflow: clip; overflow-clip-margin: 24px; }
+.step { flex: 0 1 230px; min-width: 0; display: grid; justify-items: center; text-align: center; overflow-wrap: anywhere; visibility: hidden; }
 .step strong { font-size: 1.3rem; max-width: 100%; }
 .step div { width: 100%; margin-top: 10px; padding-top: 12px; border-radius: 16px 16px 0 0; font-size: 3rem; font-weight: 800; line-height: 1; }
 .p1 div { height: 220px; background: var(--yellow); }
 .p2 div { height: 150px; background: var(--blue); color: #fff; }
-.p3 div { height: 100px; background: var(--red); color: #fff; }
-.mascot { font-size: 4.5rem; line-height: 1.2; }
+.p3 div { height: 105px; background: var(--red); color: #fff; }
+.p4 div { height: 62px; background: var(--green); color: #fff; font-size: 2.2rem; }
+.p2 .mascot, .p3 .mascot { font-size: 4rem; }
+.p4 .mascot { font-size: 3rem; }
+.step.shown { visibility: visible; }
+.step.shown div { animation: rise .6s cubic-bezier(.2, .9, .3, 1); }
+.step.shown > :not(div) { animation: reveal .5s .5s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+.unseen { visibility: hidden; }
+.crown { position: absolute; left: 50%; top: -.62em; font-size: .55em; font-style: normal; line-height: 1; transform: translateX(-50%); z-index: 1; }
+.confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.confetti i { position: absolute; top: -20px; width: 11px; height: 17px; border-radius: 2px; animation: fall linear 2 both; }
+
+/* Course des scores */
+.race { --lane: 76px; position: relative; height: calc(var(--lanes) * var(--lane)); overflow: clip; }
+.race li { position: absolute; inset: 0 0 auto; height: calc(var(--lane) - 10px); display: grid; grid-template-columns: 2ch minmax(0, 11rem) 1fr 6.5rem; align-items: center; gap: 16px; padding: 0 20px; border-radius: 14px; background: var(--card); font-size: 1.25rem; transform: translateY(calc(var(--place) * var(--lane))); transition: transform .45s cubic-bezier(.3, .8, .3, 1), opacity .3s; }
+.race li.out { opacity: 0; }
+.race .who { font-weight: 700; line-height: 1.1; }
+.track { --runner: 50px; position: relative; height: 30px; border-radius: 15px; background: var(--paper); }
+.track i { position: absolute; inset: 0 auto 0 0; width: calc(var(--runner) + var(--run) * (100% - var(--runner))); border-radius: 15px; }
+.track b { position: absolute; top: 50%; left: calc(var(--run) * (100% - var(--runner))); width: var(--runner); display: grid; place-items: center; font-size: 2.1rem; line-height: 1; transform: translateY(-50%); }
+.track .avatar { width: var(--runner); height: var(--runner); border: 3px solid #fff; }
+.points { display: grid; justify-items: end; line-height: 1.15; font-variant-numeric: tabular-nums; }
+
+.mascot { position: relative; font-size: 5rem; line-height: 1.2; }
+.mascot.big { font-size: 6rem; animation: reveal .5s cubic-bezier(.2, 1.4, .4, 1); }
+.mascot.waiting { animation: drum .5s ease-in-out infinite alternate; }
 
 .avatar { display: inline-block; width: 1.7em; height: 1.7em; border-radius: 50%; object-fit: cover; vertical-align: middle; }
 .photo-picker img.avatar { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
@@ -163,6 +202,10 @@ button.answer:disabled { opacity: .55; }
 .big-score { font-size: 3rem; font-weight: 800; line-height: 1; }
 
 @keyframes pop { from { opacity: 0; transform: scale(.85); } }
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes reveal { from { opacity: 0; transform: scale(.3); } }
+@keyframes drum { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes fall { to { transform: translate(var(--drift), 110vh) rotate(var(--turn)); } }
 @keyframes grow { from { transform: scaleX(0); } }
 
 @media (max-width: 640px) {
@@ -172,7 +215,13 @@ button.answer:disabled { opacity: .55; }
   .result { grid-template-columns: minmax(0, 1fr) 2ch; }
   .result .bar { display: none; }
   .step strong { font-size: 1rem; }
+  .podium .mascot { font-size: 2.6rem; }
+  .podium .p1 .mascot { font-size: 3.2rem; }
+  .step .score { font-size: .85rem; }
+  .race li { grid-template-columns: 1ch minmax(0, 5.5rem) 1fr 4rem; gap: 8px; padding: 0 10px; font-size: 1rem; }
+  .track { --runner: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+  .confetti { display: none; }
 }

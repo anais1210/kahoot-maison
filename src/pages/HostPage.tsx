@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import QRCode from 'qrcode';
 import type { VisibleQuestion } from '../../shared/protocol.js';
 import { GRACE_MS } from '../../shared/quiz.js';
 import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, Ranking, answersClass, formatPin, formatScore, plural, usePreload } from '../components.jsx';
+import { useReveal } from '../podium.js';
+import { Race } from '../Race.jsx';
 import { navigate } from '../router.js';
 import { useGame, useServerNow, type LiveHost, type Send } from '../socket.js';
 import { hostSession } from '../storage.js';
@@ -171,27 +173,57 @@ function Reveal({ view, online, advance }: ScreenProps<During<'reveal'>>) {
 const Leaderboard = ({ view, online, advance }: ScreenProps) => (
   <main className="stage">
     <h1>Classement</h1>
-    <Ranking players={view.players.slice(0, 5)} showGain />
+    <Race players={view.players} />
     <button className="button primary big end" disabled={!online} onClick={advance}>Question suivante</button>
   </main>
 );
 
+/** De gauche à droite sur le podium : 2e, 1er, 3e, puis 4e au pied. */
+const PODIUM = [2, 1, 3, 4];
+
 function Final({ view }: { view: LiveHost }) {
-  const [first, second, third] = view.players;
+  const { players } = view;
+  const revealed = useReveal(players.length);
+  const done = revealed <= 1;
+  const winners = players.slice(0, 3).filter((player) => player.rank === 1).map((player) => player.name);
+
   return (
     <main className="stage">
-      <h1>{first ? `Bravo ${first.name} !` : 'Partie terminée'}</h1>
+      <h1 className="question" aria-live="polite">
+        {!players.length ? 'Partie terminée' : done ? `Bravo ${new Intl.ListFormat('fr').format(winners)} !` : 'Et sur le podium…'}
+      </h1>
       <div className="podium">
-        {([[second, 2], [first, 1], [third, 3]] as const).map(([player, place]) => player && (
-          <div key={place} className={`step p${place}`}>
-            <span className="mascot"><Avatar value={player.avatar} /></span>
-            <strong>{player.name}</strong>
-            <span>{formatScore(player.score)} points</span>
-            <div>{player.rank}</div>
-          </div>
-        ))}
+        {PODIUM.map((place) => {
+          const player = players[place - 1];
+          return player && (
+            <div key={place} className={`step p${place} ${place >= revealed ? 'shown' : ''}`}>
+              <span className="mascot">{place === 1 && <i className="crown">👑</i>}<Avatar value={player.avatar} /></span>
+              <strong>{player.name}</strong>
+              <span className="score">{formatScore(player.score)} points</span>
+              <div>{player.rank}</div>
+            </div>
+          );
+        })}
       </div>
-      {view.players.length > 3 && <Ranking players={view.players.slice(3)} />}
+      {/* Présente dès le début mais invisible, pour que le podium ne bouge pas à la fin. */}
+      {players.length > 4 && <div className={done ? '' : 'unseen'}><Ranking key={String(done)} players={players.slice(4)} /></div>}
+      {done && players.length > 0 && <Confetti />}
     </main>
+  );
+}
+
+function Confetti() {
+  const [pieces] = useState(() => Array.from({ length: 90 }, (_, i) => ({
+    left: `${Math.random() * 100}%`,
+    '--drift': `${Math.random() * 30 - 15}vw`,
+    '--turn': `${Math.random() * 1440 - 720}deg`,
+    animationDelay: `${Math.random() * 1.8}s`,
+    animationDuration: `${2.6 + Math.random() * 2}s`,
+    color: `c${i % 4}`,
+  })));
+  return (
+    <div className="confetti" aria-hidden="true">
+      {pieces.map(({ color, ...style }, i) => <i key={i} className={color} style={style as CSSProperties} />)}
+    </div>
   );
 }
