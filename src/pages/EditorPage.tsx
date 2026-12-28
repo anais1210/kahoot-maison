@@ -1,23 +1,18 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { DURATIONS, LIMITS, parseQuiz, type Question as QuizQuestion } from '../../shared/quiz.js';
-import { Link, Logo, Message, Shape } from '../components.jsx';
-import { navigate } from '../router.js';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LIMITS, parseQuiz } from '../../shared/quiz.js';
+import { Link, Logo, Message } from '../components.jsx';
+import { Canvas } from '../editor/Canvas.jsx';
+import { blank, isBlank, problemOf, toDraft, type Draft, type Patch } from '../editor/draft.js';
+import { Rail } from '../editor/Rail.jsx';
+import { imagesOf } from '../editor/useDrop.js';
+import { BackIcon, CopyIcon, NextIcon, TrashIcon } from '../icons.jsx';
 import { readPhoto } from '../photo.js';
+import { navigate } from '../router.js';
 import { errorText } from '../socket.js';
 import { getQuiz, saveQuiz, type SavedQuiz } from '../storage.js';
 
-/** `key` identifie la question à l'écran quand on la déplace. */
-type Draft = QuizQuestion & { key: number };
-
-const blank = (): Draft => ({
-  key: Math.random(), text: '', choices: ['', '', '', ''], correct: [], image: '', choiceImages: ['', '', '', ''], duration: 20, points: 1,
-});
-const toDraft = (question: QuizQuestion): Draft => ({
-  ...blank(),
-  ...question,
-  choices: [...question.choices, '', '', '', ''].slice(0, 4),
-  choiceImages: [...(question.choiceImages ?? []), '', '', '', ''].slice(0, 4),
-});
+const QUESTION_PHOTO = 1200;
+const CHOICE_PHOTO = 640;
 
 export default function EditorPage({ id }: { id: string }) {
   const isNew = id === 'nouveau';
@@ -38,14 +33,102 @@ export default function EditorPage({ id }: { id: string }) {
   return <Editor existing={existing} />;
 }
 
-/** Une fonction permet de partir de la version la plus récente de la question. */
-type Patch = Partial<Draft> | ((question: Draft) => Partial<Draft>);
-
 function Editor({ existing }: { existing: SavedQuiz | null }) {
   const [title, setTitle] = useState(existing?.title ?? '');
-  const [questions, setQuestions] = useState(() => existing?.questions.map(toDraft) ?? [blank()]);
+  const [questions, setQuestions] = useState<Draft[]>(() => existing?.questions.map(toDraft) ?? [blank()]);
+  const [selected, setSelected] = useState(questions[0].key);
   const [error, setError] = useState('');
+  const [showProblems, setShowProblems] = useState(false);
+  const [reading, setReading] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const titleField = useRef<HTMLInputElement>(null);
+
+  const index = Math.max(0, questions.findIndex((question) => question.key === selected));
+  const question = questions[index];
+
+  const change = (next: (current: Draft[]) => Draft[]) => { setDirty(true); setQuestions(next); };
+  const update = (key: number, patch: Patch) => change((current) => current.map((q) => (
+    q.key === key ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q
+  )));
+  const insertAfter = (key: number, draft: Draft) => {
+    change((current) => current.flatMap((q) => (q.key === key ? [q, draft] : [q])));
+    setSelected(draft.key);
+  };
+  const move = (key: number, to: number) => change((current) => {
+    const rest = current.filter((q) => q.key !== key);
+    rest.splice(to, 0, current.find((q) => q.key === key)!);
+    return rest;
+  });
+  const remove = () => {
+    if (!isBlank(question) && !confirm(`Supprimer la question ${index + 1} ?`)) return;
+    if (questions.length === 1) {
+      const draft = blank();
+      change(() => [draft]);
+      setSelected(draft.key);
+      return;
+    }
+    change((current) => current.filter((q) => q.key !== question.key));
+    setSelected((questions[index + 1] ?? questions[index - 1]).key);
+  };
+
+  /** Lit les photos une par une et confie chacune à `place`. */
+  async function read(files: File[], maxSide: number, place: (photo: string, position: number) => void) {
+    setReading(true);
+    setError('');
+    for (const [position, file] of files.entries()) {
+      try {
+        place(await readPhoto(file, maxSide), position);
+      } catch (problem) {
+        setError(`${file.name} : ${errorText(problem)}`);
+      }
+    }
+    setReading(false);
+  }
+
+  const setPhoto = (key: number, [file]: File[]) => read([file], QUESTION_PHOTO, (image) => update(key, { image }));
+
+  /** Plusieurs photos déposées sur une réponse remplissent aussi les suivantes. */
+  const setChoicePhotos = (key: number, first: number, files: File[]) => (
+    read(files.slice(0, 4 - first), CHOICE_PHOTO, (photo, position) => update(key, (q) => ({
+      choiceImages: q.choiceImages.map((value, i) => (i === first + position ? photo : value)),
+    })))
+  );
+
+  /** Crée une question par photo, en remplaçant la question vide du départ. */
+  function addPhotos(files: File[]) {
+    const kept = questions.filter((q) => !isBlank(q)).length;
+    const room = LIMITS.questions - kept;
+    read(files.slice(0, room), QUESTION_PHOTO, (image, position) => {
+      const draft = blank({ image });
+      change((current) => [...(position === 0 ? current.filter((q) => !isBlank(q)) : current), draft]);
+      if (position === 0) setSelected(draft.key);
+    });
+  }
+
+  // Un fichier déposé à côté d'une zone ne doit pas remplacer la page.
+  useEffect(() => {
+    const block = (event: DragEvent) => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); };
+    window.addEventListener('dragover', block);
+    window.addEventListener('drop', block);
+    return () => {
+      window.removeEventListener('dragover', block);
+      window.removeEventListener('drop', block);
+    };
+  }, []);
+
+  // Coller une image : sur la réponse en cours de saisie, sinon sur la question.
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) => {
+      const files = imagesOf(event.clipboardData?.files);
+      if (!files.length) return;
+      event.preventDefault();
+      const tile = document.activeElement?.closest<HTMLElement>('[data-choice]');
+      if (tile) setChoicePhotos(question.key, Number(tile.dataset.choice), files);
+      else setPhoto(question.key, files);
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  });
 
   useEffect(() => {
     if (!dirty) return;
@@ -54,22 +137,23 @@ function Editor({ existing }: { existing: SavedQuiz | null }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const change = (next: Draft[]) => { setDirty(true); setQuestions(next); };
-  const update = (key: number, patch: Patch) => {
-    setDirty(true);
-    setQuestions((current) => current.map((q) => (
-      q.key === key ? { ...q, ...(typeof patch === 'function' ? patch(q) : patch) } : q
-    )));
-  };
-  const move = (index: number, step: number) => {
-    const next = [...questions];
-    [next[index], next[index + step]] = [next[index + step], next[index]];
-    change(next);
-  };
-
   async function save(event: FormEvent) {
     event.preventDefault();
-    const { quiz, error: problem } = parseQuiz({ title, questions });
+    setError('');
+    if (!title.trim()) {
+      setError('Donnez un titre au quiz.');
+      titleField.current?.focus();
+      return;
+    }
+    // Les questions restées entièrement vides sont ignorées.
+    const filled = questions.filter((q) => !isBlank(q));
+    const incomplete = (filled.length ? filled : questions).find(problemOf);
+    if (incomplete) {
+      setShowProblems(true);
+      setSelected(incomplete.key);
+      return;
+    }
+    const { quiz, error: problem } = parseQuiz({ title, questions: filled });
     if (!quiz) return setError(problem);
     try {
       await saveQuiz({ ...quiz, id: existing?.id });
@@ -83,133 +167,37 @@ function Editor({ existing }: { existing: SavedQuiz | null }) {
     if (!dirty || confirm('Abandonner les modifications ?')) navigate('/quiz');
   }
 
+  const toolbar = (
+    <div className="toolbar">
+      <strong>Question {index + 1} sur {questions.length}</strong>
+      <span>
+        <button type="button" className="round" title="Avancer dans l’ordre" aria-label="Placer avant" disabled={index === 0} onClick={() => move(question.key, index - 1)}><BackIcon /></button>
+        <button type="button" className="round" title="Reculer dans l’ordre" aria-label="Placer après" disabled={index === questions.length - 1} onClick={() => move(question.key, index + 1)}><NextIcon /></button>
+        <button type="button" className="round" title="Dupliquer" aria-label="Dupliquer la question" disabled={questions.length >= LIMITS.questions} onClick={() => insertAfter(question.key, toDraft(question))}><CopyIcon /></button>
+        <button type="button" className="round" title="Supprimer" aria-label="Supprimer la question" onClick={remove}><TrashIcon /></button>
+      </span>
+    </div>
+  );
+
   return (
-    <form className="page editor" onSubmit={save} noValidate>
-      <header className="topbar sticky">
-        <strong>{existing ? 'Modifier le quiz' : 'Nouveau quiz'}</strong>
+    <form className="editor" onSubmit={save} noValidate>
+      <header className="editor-bar">
+        <input ref={titleField} className="title-field" aria-label="Titre du quiz" value={title} maxLength={LIMITS.title} placeholder="Titre du quiz"
+          onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
+          onChange={(event) => { setDirty(true); setTitle(event.target.value); }} />
         <div className="actions">
           <button type="button" className="button quiet" onClick={cancel}>Annuler</button>
-          <button className="button primary">Enregistrer</button>
+          <button className="button primary" disabled={reading}>{reading ? 'Ajout des photos…' : 'Enregistrer'}</button>
         </div>
         <Message>{error}</Message>
       </header>
+      <Rail questions={questions} selected={question.key} showProblems={showProblems} onSelect={setSelected} onMove={move}
+        onAdd={() => insertAfter(questions.at(-1)!.key, blank())} onAddPhotos={addPhotos} />
       <main>
-        <label className="title-field">Titre
-          <input value={title} maxLength={LIMITS.title} placeholder="Le grand quiz de Noël"
-            onChange={(e) => { setDirty(true); setTitle(e.target.value); }} />
-        </label>
-        {questions.map((question, index) => (
-          <Question key={question.key} question={question} index={index} count={questions.length}
-            onChange={(patch) => update(question.key, patch)} onMove={(step) => move(index, step)}
-            onRemove={() => change(questions.filter((_, i) => i !== index))} />
-        ))}
-        {questions.length < LIMITS.questions && (
-          <button type="button" className="button big add" onClick={() => change([...questions, blank()])}>
-            Ajouter une question
-          </button>
-        )}
+        <Canvas key={question.key} question={question} problem={showProblems ? problemOf(question) : ''} toolbar={toolbar}
+          onChange={(patch) => update(question.key, patch)} onPhoto={(files) => setPhoto(question.key, files)}
+          onChoicePhotos={(first, files) => setChoicePhotos(question.key, first, files)} />
       </main>
     </form>
-  );
-}
-
-interface QuestionProps {
-  question: Draft;
-  index: number;
-  count: number;
-  onChange: (patch: Patch) => void;
-  onMove: (step: number) => void;
-  onRemove: () => void;
-}
-
-function Question({ question, index, count, onChange, onMove, onRemove }: QuestionProps) {
-  const setChoice = (i: number, value: string) => onChange({ choices: question.choices.map((c, j) => (j === i ? value : c)) });
-  const setChoiceImage = (i: number, value: string) => onChange((q) => ({
-    choiceImages: q.choiceImages.map((c, j) => (j === i ? value : c)),
-  }));
-  const toggle = (i: number) => onChange({
-    correct: question.correct.includes(i) ? question.correct.filter((c) => c !== i) : [...question.correct, i],
-  });
-
-  return (
-    <section className="panel stack" aria-label={`Question ${index + 1}`}>
-      <div className="heading">
-        <h2>Question {index + 1}</h2>
-        <div className="actions">
-          <button type="button" className="button quiet" disabled={index === 0} onClick={() => onMove(-1)}>Monter</button>
-          <button type="button" className="button quiet" disabled={index === count - 1} onClick={() => onMove(1)}>Descendre</button>
-          <button type="button" className="button quiet" disabled={count === 1} onClick={onRemove}>Retirer</button>
-        </div>
-      </div>
-      <label>Énoncé
-        <textarea rows={2} maxLength={LIMITS.question} value={question.text} onChange={(e) => onChange({ text: e.target.value })} />
-      </label>
-      <PhotoPicker label="Photo de la question" value={question.image} maxSide={1200} onChange={(image) => onChange({ image })} />
-      <fieldset>
-        <legend>Au moins deux réponses, cochez les bonnes. Une réponse peut être un texte, une photo ou les deux.</legend>
-        <div className="choices-edit">
-          {question.choices.map((choice, i) => (
-            <div key={i} className={`choice-edit c${i}`}>
-              <Shape index={i} />
-              <input aria-label={`Réponse ${i + 1}`} maxLength={LIMITS.choice} value={choice}
-                placeholder={i > 1 && !question.choiceImages[i] ? 'Facultatif' : ''} onChange={(e) => setChoice(i, e.target.value)} />
-              <input type="checkbox" aria-label={`La réponse ${i + 1} est bonne`}
-                checked={question.correct.includes(i)} onChange={() => toggle(i)} />
-              <PhotoPicker label={`Photo de la réponse ${i + 1}`} value={question.choiceImages[i]} maxSide={640}
-                onChange={(value) => setChoiceImage(i, value)} />
-            </div>
-          ))}
-        </div>
-      </fieldset>
-      <div className="options">
-        <label>Temps
-          <select value={question.duration} onChange={(e) => onChange({ duration: Number(e.target.value) })}>
-            {DURATIONS.map((d) => <option key={d} value={d}>{d} secondes</option>)}
-          </select>
-        </label>
-        <label>Points
-          <select value={question.points} onChange={(e) => onChange({ points: Number(e.target.value) })}>
-            <option value={1}>Normaux</option>
-            <option value={2}>Doublés</option>
-            <option value={0}>Aucun</option>
-          </select>
-        </label>
-      </div>
-    </section>
-  );
-}
-
-interface PhotoPickerProps {
-  label: string;
-  value: string;
-  maxSide: number;
-  onChange: (value: string) => void;
-}
-
-function PhotoPicker({ label, value, maxSide, onChange }: PhotoPickerProps) {
-  const [error, setError] = useState('');
-
-  async function pick(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    setError('');
-    try {
-      onChange(await readPhoto(file, maxSide));
-    } catch (problem) {
-      setError(errorText(problem));
-    }
-    input.value = '';
-  }
-
-  return (
-    <div className="photo-picker">
-      {value && <img src={value} alt={label} />}
-      <label className="button">{value ? 'Changer la photo' : 'Ajouter une photo'}
-        <input type="file" accept="image/*" aria-label={label} className="visually-hidden" onChange={pick} />
-      </label>
-      {value && <button type="button" className="button" aria-label={`Retirer : ${label}`} onClick={() => onChange('')}>Retirer</button>}
-      <Message>{error}</Message>
-    </div>
   );
 }

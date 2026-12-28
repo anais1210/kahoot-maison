@@ -53,9 +53,12 @@ export default function QuizListPage() {
         <ul className="quizzes">
           {quizzes?.map((quiz) => (
             <li key={quiz.id}>
-              <div>
-                <h2>{quiz.title}</h2>
-                <p>{plural(quiz.questions.length, 'question')}</p>
+              <div className="info">
+                <Cover quiz={quiz} />
+                <div>
+                  <h2>{quiz.title}</h2>
+                  <p>{plural(quiz.questions.length, 'question')}</p>
+                </div>
               </div>
               <div className="actions">
                 <button className="button quiet" onClick={() => remove(quiz)}>Supprimer</button>
@@ -71,5 +74,15 @@ export default function QuizListPage() {
         <p className="aside">Les quiz sont enregistrés dans ce navigateur. Exportez-les pour les garder ou les partager.</p>
       </main>
     </div>
+  );
+}
+
+/** Première photo du quiz, ou les quatre couleurs du jeu. */
+function Cover({ quiz }: { quiz: SavedQuiz }) {
+  const photo = quiz.questions.flatMap((q) => [q.image, ...(q.choiceImages ?? [])]).find(Boolean);
+  return (
+    <span className="cover" aria-hidden="true">
+      {photo ? <img src={photo} alt="" /> : [0, 1, 2, 3].map((i) => <i key={i} className={`c${i}`} />)}
+    </span>
   );
 }

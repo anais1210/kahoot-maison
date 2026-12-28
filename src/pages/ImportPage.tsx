@@ -87,7 +87,7 @@ export default function ImportPage() {
             {!text && <button type="button" className="button quiet" onClick={() => setText(EXAMPLE)}>Remplir avec l’exemple</button>}
           </div>
         </form>
-        <p className="aside">Vous pourrez ensuite ajouter des photos et régler le temps de chaque question.</p>
+        <p className="aside">L’éditeur s’ouvrira ensuite pour ajouter vos photos : il suffira de les glisser sur les questions et les réponses.</p>
       </main>
     </div>
   );

@@ -19,6 +19,12 @@ sur les téléphones du même Wi-Fi. Redis est inutile : les parties restent en 
 Pour tester avec un vrai Redis :
 `TEST_REDIS_URL=redis://localhost:6379 npm test`.
 
+## Créer un quiz
+
+L'éditeur montre la question comme elle s'affichera en jeu. Pour les photos : cliquer, glisser-déposer
+ou coller. Plusieurs photos déposées sur une réponse remplissent les suivantes ; « Depuis des photos »
+crée une question par photo.
+
 ## Importer un quiz
 
 Dans « Mes quiz > Importer », collez du texte : la question, une réponse par ligne, une étoile devant
@@ -60,6 +66,7 @@ Les WebSockets demandent Fluid compute, actif par défaut sur les nouveaux proje
 - `shared/text.ts` : lecture des quiz importés en texte.
 - `shared/quiz.ts` : validation des quiz, commune au navigateur et au serveur.
 - `shared/protocol.ts` : types des messages WebSocket.
+- `src/editor/` : l'éditeur de quiz.
 - `src/` : l'interface.
 
 Vercel ferme chaque connexion au bout de 5 minutes au plus sur l'offre gratuite, et peut répartir

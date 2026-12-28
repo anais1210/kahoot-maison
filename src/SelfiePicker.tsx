@@ -16,8 +16,9 @@ interface SelfiePickerProps {
 export function SelfiePicker({ photo, fallback, onChange }: SelfiePickerProps) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
-  // Absent hors HTTPS (adresse du réseau local) : l'appareil photo du téléphone prend le relais.
-  const live = Boolean(navigator.mediaDevices?.getUserMedia);
+  // Sur téléphone, on ouvre l'appareil photo habituel, côté selfie. La caméra dans la page
+  // ne sert que sur ordinateur, où un champ de fichier ne permet pas de se photographier.
+  const live = Boolean(navigator.mediaDevices?.getUserMedia) && !matchMedia('(pointer: coarse)').matches;
 
   async function pick(event: ChangeEvent<HTMLInputElement>) {
     const input = event.target;
@@ -32,7 +33,7 @@ export function SelfiePicker({ photo, fallback, onChange }: SelfiePickerProps) {
     input.value = '';
   }
 
-  const shoot = photo ? 'Reprendre la photo' : 'Me prendre en photo';
+  const shoot = photo ? 'Refaire le selfie' : 'Prendre un selfie';
   return (
     <div className="selfie">
       <div className="selfie-frame">{photo ? <img src={photo} alt="Votre photo" /> : <span aria-hidden="true">{fallback}</span>}</div>
