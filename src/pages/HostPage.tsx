@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { VisibleQuestion } from '../../shared/protocol.js';
 import { GRACE_MS } from '../../shared/quiz.js';
-import { Connection, Countdown, Link, Logo, Message, Choice, Ranking, answersClass, formatPin, formatScore, plural, usePreload } from '../components.jsx';
+import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, Ranking, answersClass, formatPin, formatScore, plural, usePreload } from '../components.jsx';
 import { navigate } from '../router.js';
 import { useGame, useServerNow, type LiveHost, type Send } from '../socket.js';
 import { hostSession } from '../storage.js';
@@ -99,7 +99,7 @@ function Lobby({ view, online, advance, send }: LobbyProps) {
           <li key={player.id}>
             <button title={`Exclure ${player.name}`} aria-label={`Exclure ${player.name}`}
               onClick={() => confirm(`Exclure ${player.name} ?`) && send({ type: 'kick', id: player.id })}>
-              {player.avatar} {player.name}
+              <Avatar value={player.avatar} /> {player.name}
             </button>
           </li>
         ))}
@@ -184,7 +184,7 @@ function Final({ view }: { view: LiveHost }) {
       <div className="podium">
         {([[second, 2], [first, 1], [third, 3]] as const).map(([player, place]) => player && (
           <div key={place} className={`step p${place}`}>
-            <span className="mascot">{player.avatar}</span>
+            <span className="mascot"><Avatar value={player.avatar} /></span>
             <strong>{player.name}</strong>
             <span>{formatScore(player.score)} points</span>
             <div>{player.rank}</div>

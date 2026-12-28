@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { choiceLabel } from '../../shared/quiz.js';
 import type { RankedPlayer } from '../../shared/protocol.js';
-import { Connection, Countdown, Link, Logo, Message, Choice, answersClass, formatScore, ordinal, usePreload } from '../components.jsx';
+import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, answersClass, formatScore, ordinal, usePreload } from '../components.jsx';
 import { navigate } from '../router.js';
 import { useGame, useServerNow, type LivePlayer, type Send } from '../socket.js';
 import { playerSession } from '../storage.js';
@@ -34,7 +34,7 @@ export default function PlayPage() {
   return (
     <div className="page play">
       <header className="topbar">
-        <strong>{me.avatar} {me.name}</strong>
+        <strong><Avatar value={me.avatar} /> {me.name}</strong>
         <div className="actions">
           <span>{formatScore(me.score)} pts</span>
           <button className="button quiet" onClick={leave}>Quitter</button>
@@ -74,7 +74,7 @@ function Screen({ view, me, online, send }: ScreenProps & { me: RankedPlayer }) 
   if (phase === 'final') {
     return (
       <main className="feedback">
-        <span className="mascot">{me.avatar}</span>
+        <span className="mascot"><Avatar value={me.avatar} /></span>
         <h1>{me.rank === 1 ? 'Victoire !' : me.rank <= 3 ? 'Sur le podium !' : 'Partie terminée'}</h1>
         <p className="big-score">{ordinal(me.rank)} sur {view.playerCount}</p>
         <p>{formatScore(me.score)} points</p>
@@ -83,7 +83,7 @@ function Screen({ view, me, online, send }: ScreenProps & { me: RankedPlayer }) 
   }
   return (
     <main className="feedback">
-      <span className="mascot">{me.avatar}</span>
+      <span className="mascot"><Avatar value={me.avatar} /></span>
       <h1>{phase === 'lobby' ? 'Vous êtes dans la partie !' : `Vous êtes ${ordinal(me.rank)}`}</h1>
       <p>{phase === 'lobby' ? 'Votre pseudo s’affiche sur l’écran de l’animateur.' : 'La prochaine question arrive…'}</p>
     </main>

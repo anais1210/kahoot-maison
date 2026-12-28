@@ -38,13 +38,20 @@ export const isPhoto = (value: unknown): value is string =>
 /** `photo:3` désigne la quatrième photo envoyée avant la création de la partie. */
 export const PHOTO_REF = /^photo:(\d+)$/;
 
+/** Photos du quiz d'exemple, servies avec le site. */
+const EXAMPLE_PHOTO = /^\/exemples\/[a-z0-9-]+\.jpg$/;
+
 const image = (value: unknown): string | null => {
   if (value === undefined || value === null || value === '') return '';
   if (isPhoto(value)) return value;
   const address = text(value);
+  if (EXAMPLE_PHOTO.test(address)) return address;
   if (address.length <= 1000 && (/^https:\/\//i.test(address) || PHOTO_REF.test(address))) return address;
   return null;
 };
+
+/** La mascotte d'un joueur est un emoji, ou l'adresse de sa photo. */
+export const isPhotoAddress = (avatar: string) => avatar.startsWith('/api/ws?image=');
 
 /** Texte d'une réponse, y compris quand elle se résume à une photo. */
 export const choiceLabel = (question: Pick<Question, 'choices'>, index: number) =>

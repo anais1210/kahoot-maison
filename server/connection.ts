@@ -90,7 +90,7 @@ function serve(wss: WebSocketServer, store: Store) {
     if (message.type === 'create') {
       return send(ws, { type: 'session', ...(await game.create(message.quiz, session.photos)) });
     }
-    if (message.type === 'join') return send(ws, { type: 'session', ...(await game.join(message)) });
+    if (message.type === 'join') return send(ws, { type: 'session', ...(await game.join(message, session.photos.at(-1))) });
     if (message.type === 'resume') {
       if (session.client) return;
       const client = await game.authenticate(message);

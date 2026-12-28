@@ -109,7 +109,8 @@ export class GameService {
     throw new GameError('Impossible de créer la partie, réessayez.');
   }
 
-  async join({ pin, name, avatar }: Unknowns<'pin' | 'name' | 'avatar'>): Promise<PlayerSession> {
+  /** `photo` : adresse de la photo du joueur, si elle vient d'être reçue. */
+  async join({ pin, name, avatar }: Unknowns<'pin' | 'name' | 'avatar'>, photo?: string): Promise<PlayerSession> {
     const cleanPin = String(pin ?? '').replace(/\D/g, '');
     const cleanName = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
     if (!cleanName) throw new GameError('Choisissez un pseudo.');
@@ -126,7 +127,7 @@ export class GameService {
       throw new GameError('Ce pseudo est déjà pris.');
     }
     const token = randomUUID();
-    const player: StoredPlayer = { name: cleanName, avatar: AVATARS.find((a) => a === avatar) ?? AVATARS[0], token };
+    const player: StoredPlayer = { name: cleanName, avatar: photo ?? AVATARS.find((a) => a === avatar) ?? AVATARS[0], token };
     await this.store.hsetnx(k.players, id, JSON.stringify(player));
     await this.#publish(cleanPin, { type: 'players' });
     return { pin: cleanPin, id, token };

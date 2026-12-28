@@ -1,5 +1,6 @@
 import type { HostSession, PlayerSession } from '../shared/protocol.js';
-import { parseQuiz, type Question, type Quiz } from '../shared/quiz.js';
+import { parseQuiz, type Quiz } from '../shared/quiz.js';
+import { PHOTO_SAMPLE, SAMPLE } from './samples.js';
 
 export interface SavedQuiz extends Quiz { id: string }
 
@@ -24,33 +25,23 @@ export const playerSession = slot<PlayerSession>(sessionStorage, 'quiz-maison:pl
 const OLD_QUIZZES = 'quiz-maison:quizzes';
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-const q = (text: string, choices: string[], correct: number[], extra?: Partial<Question>): Question => ({
-  text, choices, correct, image: '', choiceImages: choices.map(() => ''), duration: 20, points: 1, ...extra,
-});
-const SAMPLE: SavedQuiz = {
-  id: 'exemple',
-  title: 'Culture générale : l’échauffement',
-  questions: [
-    q('Quelle est la capitale de l’Australie ?', ['Sydney', 'Melbourne', 'Canberra', 'Perth'], [2]),
-    q('Le homard a le sang bleu.', ['Vrai', 'Faux'], [0], { duration: 10 }),
-    q('Lesquels de ces nombres sont premiers ? Une seule bonne réponse suffit.', ['21', '23', '27', '29'], [1, 3]),
-    q('Qui a peint « La Jeune Fille à la perle » ?', ['Rembrandt', 'Vermeer', 'Monet', 'Van Gogh'], [1]),
-    q('Combien de cœurs possède une pieuvre ?', ['Un', 'Deux', 'Trois', 'Huit'], [2], { points: 2 }),
-  ],
-};
-
 // IndexedDB plutôt que localStorage : les photos dépasseraient vite ses 5 Mo.
 interface Row extends SavedQuiz { createdAt: number }
 
 let database: Promise<IDBDatabase> | undefined;
 const openDatabase = () => (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-  const opening = indexedDB.open('quiz-maison', 1);
-  opening.onupgradeneeded = () => {
-    const store = opening.result.createObjectStore('quizzes', { keyPath: 'id' });
-    // Première ouverture : reprend les quiz déjà enregistrés, ou l'exemple.
-    read<SavedQuiz[]>(localStorage, OLD_QUIZZES, [SAMPLE]).forEach((quiz, i) => {
-      store.put({ ...quiz, createdAt: -i } satisfies Row);
-    });
+  const opening = indexedDB.open('quiz-maison', 2);
+  opening.onupgradeneeded = ({ oldVersion }) => {
+    const store = oldVersion < 1
+      ? opening.result.createObjectStore('quizzes', { keyPath: 'id' })
+      : opening.transaction!.objectStore('quizzes');
+    if (oldVersion < 1) {
+      // Première ouverture : reprend les quiz déjà enregistrés, ou l'exemple.
+      read<SavedQuiz[]>(localStorage, OLD_QUIZZES, [SAMPLE]).forEach((quiz, i) => {
+        store.put({ ...quiz, createdAt: -i } satisfies Row);
+      });
+    }
+    store.put({ ...PHOTO_SAMPLE, createdAt: 1 } satisfies Row);
   };
   opening.onsuccess = () => resolve(opening.result);
   opening.onerror = () => reject(new Error('Ce navigateur bloque l’enregistrement des quiz.'));

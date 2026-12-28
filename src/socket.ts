@@ -20,8 +20,12 @@ const parse = (event: MessageEvent<string>) => JSON.parse(event.data) as ServerM
 
 const url = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`;
 
+/** `avatar` : un emoji, ou la photo du joueur en data URL. */
 export const joinGame = (message: Omit<Extract<RequestMessage, { type: 'join' }>, 'type'>) =>
-  request<PlayerSession>([{ type: 'join', ...message }]);
+  request<PlayerSession>([
+    ...(isPhoto(message.avatar) ? [{ type: 'image', data: message.avatar } as const] : []),
+    { type: 'join', ...message, avatar: isPhoto(message.avatar) ? '' : message.avatar },
+  ], 30_000);
 
 /** Envoie d'abord les photos une à une, puis le quiz qui les désigne par leur numéro. */
 export function createGame(quiz: Quiz): Promise<HostSession> {

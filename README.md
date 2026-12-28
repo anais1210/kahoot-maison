@@ -69,6 +69,8 @@ se reconnecte seul en retrouvant sa place.
 ## À savoir
 
 - Les quiz et leurs photos sont enregistrés dans le navigateur (IndexedDB) : exportez-les pour les garder ou les partager.
+- Les joueurs peuvent jouer avec leur photo. Elle est visible par les participants et effacée après 4 heures.
+- Photos du quiz d'exemple : voir [CREDITS.md](CREDITS.md).
 - Les photos sont réduites dans le navigateur avant l'envoi, à environ 190 Ko au plus.
 - La partie avance grâce à l'écran de l'animateur. S'il se ferme, elle attend son retour (« Mes quiz »).
 - Une partie est effacée après 4 heures. 200 joueurs au maximum, limite fixée dans `shared/quiz.ts`.

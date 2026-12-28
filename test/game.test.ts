@@ -208,6 +208,21 @@ test('les photos envoyées sont servies par une autre instance', async () => {
   assert.match((await ask(0, { type: 'create', quiz: { title: 'T', questions: [question] } })).message, /pas été reçue/);
 });
 
+test('un joueur peut utiliser sa photo', async () => {
+  const session = await ask(0, { type: 'create', quiz });
+  const client = await open(0);
+  client.send({ type: 'image', data: 'data:image/jpeg;base64,AAAA' });
+  client.send({ type: 'join', pin: session.pin, name: 'Ana', avatar: '' });
+  await client.next((m) => m.type === 'session');
+  client.ws.close();
+  await ask(0, { type: 'join', pin: session.pin, name: 'Bo', avatar: 'https://exemple.fr/pistage.jpg' });
+  const host = await resume(1, 'host', session);
+  const { players } = await host.next(phase('lobby'));
+  host.ws.close();
+  assert.match(players[0].avatar, /^\/api\/ws\?image=[0-9a-f-]{36}$/);
+  assert.equal(players[1].avatar, '🦊', 'une adresse externe est refusée');
+});
+
 test('import en texte simple', () => {
   const { quiz } = parseText('T', '1. Capitale ?\r\nMilan\r\n* Rome\r\n\r\n\r\nPremiers ?\n- *2\n- 4\n* - 5\nc) 7 ✅\n');
   assert.deepEqual(quiz?.questions.map((q) => [q.text, q.choices, q.correct]), [

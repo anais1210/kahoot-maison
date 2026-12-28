@@ -1,6 +1,6 @@
 import { useEffect, type AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { RankedPlayer, VisibleQuestion } from '../shared/protocol.js';
-import { choiceLabel } from '../shared/quiz.js';
+import { choiceLabel, isPhotoAddress } from '../shared/quiz.js';
 import { navigate } from './router.js';
 
 const SHAPES = [
@@ -43,13 +43,17 @@ export const Countdown = ({ seconds }: { seconds: number }) => (
   <div className="countdown" role="timer"><span key={seconds}>{seconds}</span></div>
 );
 
+/** Emoji ou photo du joueur ; la taille suit celle du texte. */
+export const Avatar = ({ value }: { value: string }) =>
+  isPhotoAddress(value) ? <img className="avatar" src={value} alt="" /> : <span>{value}</span>;
+
 export function Ranking({ players, showGain }: { players: RankedPlayer[]; showGain?: boolean }) {
   return (
     <ol className="ranking">
       {players.map((player, i) => (
         <li key={player.id} style={{ '--i': i } as CSSProperties}>
           <span className="rank">{player.rank}</span>
-          <span className="who">{player.avatar} {player.name}</span>
+          <span className="who"><Avatar value={player.avatar} /> {player.name}</span>
           {showGain && player.gained > 0 && <span className="gain">+{formatScore(player.gained)}</span>}
           <strong>{formatScore(player.score)}</strong>
         </li>
