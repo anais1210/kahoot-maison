@@ -67,6 +67,18 @@ function request<T extends HostSession>(messages: RequestMessage[], timeout = 15
 }
 
 /**
+ * Page ouverte avant une mise à jour du site : on la recharge, la partie reprend où elle en était.
+ * Jamais pendant une question, et une seule fois par version.
+ */
+function isOutdated({ version, phase }: GameView) {
+  const key = 'quiz-maison:reloaded';
+  if (!version || !__VERSION__ || version === __VERSION__ || phase === 'question') return false;
+  if (sessionStorage.getItem(key) === version) return false;
+  sessionStorage.setItem(key, version);
+  return true;
+}
+
+/**
  * Suit une partie en direct. Vercel coupe chaque connexion au bout de 5 minutes :
  * on se reconnecte aussitôt et le serveur renvoie l'état complet.
  */
@@ -91,6 +103,7 @@ export function useGame<R extends keyof Roles>(role: R, session: Roles[R]['sessi
       socket.onmessage = (event) => {
         const message = parse(event);
         if (message.type === 'state') {
+          if (isOutdated(message)) return location.reload();
           failures = 0;
           setOnline(true);
           setError('');

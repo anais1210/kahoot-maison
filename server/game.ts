@@ -271,6 +271,7 @@ export class GameService {
   view({ pin, state, quiz, answers, results, ranking }: Snapshot, client: Client): GameView {
     const base: BaseView = {
       type: 'state',
+      version: process.env.VERCEL_GIT_COMMIT_SHA ?? '',
       pin,
       now: this.now(),
       title: quiz.title,

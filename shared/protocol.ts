@@ -52,6 +52,8 @@ export type PhaseView =
 
 export interface BaseView {
   type: 'state';
+  /** Commit déployé côté serveur, ou chaîne vide en local. */
+  version: string;
   pin: string;
   now: number;
   title: string;

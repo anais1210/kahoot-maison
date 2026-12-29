@@ -273,6 +273,7 @@ button.answer:disabled { opacity: .55; }
 .big-score { font-size: 3rem; font-weight: 800; line-height: 1; }
 
 .gap { padding: 8px 18px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 700; }
+.gap.strip { align-self: center; padding: 5px 14px; font-size: .95rem; text-align: center; }
 .feedback.none .gap { background: #fff; color: var(--ink); }
 
 @keyframes pop { from { opacity: 0; transform: scale(.85); } }

@@ -48,6 +48,7 @@ export default function PlayPage() {
           <button className="button quiet" onClick={leave}>Quitter</button>
         </div>
       </header>
+      {view.phase === 'question' && view.gap && <p className="gap strip">{gapText(view.gap)}</p>}
       <Connection online={online} />
       <Message>{error}</Message>
       <Screen key={`${view.phase}${view.index}`} view={view} me={me} suspense={live.current} online={online} send={send} />
