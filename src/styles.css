@@ -247,10 +247,9 @@ button.answer:disabled { opacity: .55; }
 
 /* Course des scores */
 .race { --lane: 76px; position: relative; height: calc(var(--lanes) * var(--lane)); overflow: clip; }
-.race li { position: absolute; inset: 0 0 auto; height: calc(var(--lane) - 10px); display: grid; grid-template-columns: 2ch minmax(0, 15rem) 1fr 6.5rem; align-items: center; gap: 16px; padding: 0 20px; border-radius: 14px; background: var(--card); font-size: 1.25rem; transform: translateY(calc(var(--place) * var(--lane))); transition: transform .45s cubic-bezier(.3, .8, .3, 1), opacity .3s; }
+.race li { position: absolute; inset: 0 0 auto; height: calc(var(--lane) - 10px); display: grid; grid-template-columns: 2ch minmax(0, 11rem) 1fr 6.5rem; align-items: center; gap: 16px; padding: 0 20px; border-radius: 14px; background: var(--card); font-size: 1.25rem; transform: translateY(calc(var(--place) * var(--lane))); transition: transform .45s cubic-bezier(.3, .8, .3, 1), opacity .3s; }
 .race li.out { opacity: 0; }
 .race .who { font-weight: 700; line-height: 1.1; }
-.race .who small { display: block; margin-top: 3px; color: var(--soft); font-size: .8rem; font-weight: 500; animation: reveal .3s ease-out; transform-origin: left; }
 .track { --runner: 50px; position: relative; height: 30px; border-radius: 15px; background: var(--paper); }
 .track i { position: absolute; inset: 0 auto 0 0; width: calc(var(--runner) + var(--run) * (100% - var(--runner))); border-radius: 15px; }
 .track b { position: absolute; top: 50%; left: calc(var(--run) * (100% - var(--runner))); width: var(--runner); display: grid; place-items: center; font-size: 2.1rem; line-height: 1; transform: translateY(-50%); }
@@ -310,7 +309,7 @@ button.answer:disabled { opacity: .55; }
   .podium .mascot { font-size: 2.6rem; }
   .podium .p1 .mascot { font-size: 3.2rem; }
   .step .score { font-size: .85rem; }
-  .race li { grid-template-columns: 1ch minmax(0, 8rem) 1fr 4rem; gap: 8px; padding: 0 10px; font-size: 1rem; }
+  .race li { grid-template-columns: 1ch minmax(0, 5.5rem) 1fr 4rem; gap: 8px; padding: 0 10px; font-size: 1rem; }
   .track { --runner: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {
