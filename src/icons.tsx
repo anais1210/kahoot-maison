@@ -15,3 +15,4 @@ export const BackIcon = icon(<path d="M15 5l-7 7 7 7" />);
 export const NextIcon = icon(<path d="m9 5 7 7-7 7" />);
 export const SoundIcon = icon(<><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></>);
 export const MuteIcon = icon(<><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z" /><path d="m16 9.5 5 5m0-5-5 5" /></>);
+export const FileIcon = icon(<><path d="M6 3h8l5 5v13H6z" /><path d="M14 3v5h5M12 18v-6m-3 3 3-3 3 3" /></>);

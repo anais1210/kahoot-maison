@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Gap } from '../../shared/ranking.js';
 import { choiceLabel } from '../../shared/quiz.js';
 import type { RankedPlayer } from '../../shared/protocol.js';
-import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, SoundToggle, answersClass, formatScore, ordinal, usePreload } from '../components.jsx';
+import { Avatar, Connection, Countdown, Link, Logo, Message, Choice, SoundToggle, answersClass, formatScore, gapText, ordinal, usePreload } from '../components.jsx';
 import { useReveal } from '../podium.js';
 import { navigate } from '../router.js';
 import { play, vibrate } from '../sound.js';
@@ -61,7 +62,7 @@ interface ScreenProps<V = LivePlayer> {
 }
 
 function Screen({ view, me, suspense, online, send }: ScreenProps & { me: RankedPlayer; suspense: boolean }) {
-  const { result, phase } = view;
+  const { result, phase, gap } = view;
   const answered = phase === 'reveal' && result !== null && result.choice !== null;
   const correct = Boolean(result?.correct);
   useEffect(() => {
@@ -82,21 +83,23 @@ function Screen({ view, me, suspense, online, send }: ScreenProps & { me: Ranked
           <p>Il fallait répondre : <strong>{view.correct.map((i) => choiceLabel(view.question, i)).join(' ou ')}</strong></p>
         )}
         <p>Vous êtes {ordinal(me.rank)} sur {view.playerCount}</p>
+        {gap && <p className="gap">{gapText(gap)}</p>}
       </main>
     );
   }
-  if (phase === 'final') return <Final me={me} playerCount={view.playerCount} suspense={suspense} />;
+  if (phase === 'final') return <Final me={me} gap={gap} playerCount={view.playerCount} suspense={suspense} />;
   return (
     <main className="feedback">
       <span className="mascot"><Avatar value={me.avatar} /></span>
       <h1>{phase === 'lobby' ? 'Vous êtes dans la partie !' : `Vous êtes ${ordinal(me.rank)}`}</h1>
+      {phase === 'leaderboard' && gap && <p className="gap">{gapText(gap)}</p>}
       <p>{phase === 'lobby' ? 'Votre pseudo s’affiche sur l’écran de l’animateur.' : 'La prochaine question arrive…'}</p>
     </main>
   );
 }
 
 /** Le résultat s'affiche en même temps que le vainqueur sur le grand écran. */
-function Final({ me, playerCount, suspense }: { me: RankedPlayer; playerCount: number; suspense: boolean }) {
+function Final({ me, gap, playerCount, suspense }: { me: RankedPlayer; gap: Gap | null; playerCount: number; suspense: boolean }) {
   const revealed = useReveal(playerCount);
   const done = !suspense || revealed <= 1;
   const winner = suspense && done && me.rank === 1;
@@ -113,6 +116,7 @@ function Final({ me, playerCount, suspense }: { me: RankedPlayer; playerCount: n
           <h1>{me.rank === 1 ? 'Victoire !' : me.rank <= 3 ? 'Sur le podium !' : 'Partie terminée'}</h1>
           <p className="big-score">{ordinal(me.rank)} sur {playerCount}</p>
           <p>{formatScore(me.score)} points</p>
+          {gap && <p className="gap">{gapText(gap)}</p>}
         </>
       ) : (
         <>

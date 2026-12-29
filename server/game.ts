@@ -3,6 +3,7 @@ import type {
   AnswerResult, BaseView, ErrorCode, GameView, HostSession, Phase, PhaseView, PlayerSession, RankedPlayer, Step,
 } from '../shared/protocol.js';
 import { AVATARS, GRACE_MS, LIMITS, PHOTO_REF, parseQuiz, type Question, type Quiz } from '../shared/quiz.js';
+import { gapOf } from '../shared/ranking.js';
 import type { Store } from './store.js';
 
 export const READY_MS = 4000; // temps de lecture avant l'ouverture des réponses
@@ -291,11 +292,13 @@ export class GameService {
       };
     }
     const answer = answers[client.id];
+    const index = ranking.findIndex((player) => player.id === client.id);
     return {
       ...base,
       ...phase,
       role: 'player',
-      me: ranking.find((player) => player.id === client.id) ?? null,
+      me: ranking[index] ?? null,
+      gap: gapOf(ranking, index),
       choice: answer ? (JSON.parse(answer) as StoredAnswer).choice : null,
       result: state.phase === 'question' ? null : (results?.[client.id] ?? null),
     };

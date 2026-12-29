@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { RankedPlayer } from '../shared/protocol.js';
-import { Avatar, formatScore } from './components.jsx';
+import { gapOf } from '../shared/ranking.js';
+import { Avatar, formatScore, gapText } from './components.jsx';
 import { play } from './sound.js';
 
 const LANES = 5;
@@ -55,11 +56,12 @@ export function Race({ players }: { players: RankedPlayer[] }) {
     <ol className="race" style={{ '--lanes': Math.min(LANES, players.length) } as CSSProperties}>
       {runners.filter((runner) => runner.finish < LANES || starters.has(runner.id)).map((runner) => {
         const place = position.get(runner.id)!;
+        const gap = progress === 1 ? gapOf(players, runner.finish) : null;
         return (
           <li key={runner.id} className={place < LANES ? '' : 'out'}
             style={{ '--place': Math.min(place, LANES), '--run': runner.points / max } as CSSProperties}>
             <span className="rank">{progress === 1 ? runner.rank : place + 1}</span>
-            <span className="who">{runner.name}</span>
+            <span className="who">{runner.name}{gap && <small>{gapText(gap)}</small>}</span>
             <span className="track">
               <i className={`c${runner.finish % 4}`} />
               <b><Avatar value={runner.avatar} /></b>

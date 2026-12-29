@@ -1,5 +1,6 @@
 // Messages échangés par WebSocket, communs au navigateur et au serveur.
 import type { Question, Quiz } from './quiz.js';
+import type { Gap } from './ranking.js';
 
 export type Role = 'host' | 'player';
 export type Phase = 'lobby' | 'question' | 'reveal' | 'leaderboard' | 'final';
@@ -70,6 +71,7 @@ export interface HostFields {
 export interface PlayerFields {
   role: 'player';
   me: RankedPlayer | null;
+  gap: Gap | null;
   /** Réponse déjà enregistrée pour la question en cours. */
   choice: number | null;
   result: AnswerResult | null;

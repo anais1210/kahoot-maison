@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import type { HostSession, HostView, Phase, PlayerSession, PlayerView, Role } from '../shared/protocol.js';
+import type { HostSession, HostView, Phase, PlayerSession, PlayerView, RankedPlayer, Role } from '../shared/protocol.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { attachGameServer } from '../server/connection.js';
 import { scoreAnswer } from '../server/game.js';
 import { serveImage } from '../server/images.js';
 import { MemoryStore, RedisStore, createStore } from '../server/store.js';
 import { parseQuiz } from '../shared/quiz.js';
+import { gapOf } from '../shared/ranking.js';
+import { readText } from '../src/textImport.js';
 
 const quiz = {
   title: 'Test',
@@ -220,4 +222,33 @@ test('un joueur peut utiliser sa photo', async () => {
   host.ws.close();
   assert.match(players[0].avatar, /^\/api\/ws\?image=[0-9a-f-]{36}$/);
   assert.equal(players[1].avatar, '🦊', 'une adresse externe est refusée');
+});
+
+test('import de questions collées', () => {
+  const read = (source: string) => readText(source).map((q) => [q.text, q.choices, q.correct, q.problem === '']);
+  assert.deepEqual(read('1. Capitale ?\r\nMilan\r\n* Rome\r\n\r\n\r\nPremiers ?\n- *2\n- 4\n* - 5\nc) 7 ✅\n'), [
+    ['Capitale ?', ['Milan', 'Rome'], [1], true],
+    ['Premiers ?', ['2', '4', '5', '7'], [0, 2, 3], true],
+  ]);
+  assert.deepEqual(read('Un ?\ta\t*b\nDeux ?\t*c\td\t\t'), [
+    ['Un ?', ['a', 'b'], [1], true],
+    ['Deux ?', ['c', 'd'], [0], true],
+  ]);
+  const [bon, sansEtoile, tropLong, seule] = readText('A ?\n*a\nb\n\nB ?\na\nb\n\nC ?\n*a\nb\nc\nd\ne\n\nD ?');
+  assert.equal(bon.problem, '');
+  assert.match(sansEtoile.problem, /étoile/);
+  assert.match(tropLong.problem, /4 réponses/);
+  assert.match(seule.problem, /deux réponses/);
+  assert.deepEqual(readText(''), []);
+});
+
+test('écart avec le joueur voisin au classement', () => {
+  const ranking = [['Ana', 900, 1], ['Bo', 700, 2], ['Cy', 700, 2], ['Di', 0, 4], ['Ed', 0, 4]]
+    .map(([name, score, rank]) => ({ id: String(name), name, score, rank, avatar: '', gained: 0 }) as RankedPlayer);
+  assert.deepEqual(gapOf(ranking, 0), { name: 'Bo', rank: 2, points: 200, position: 'ahead' });
+  assert.deepEqual(gapOf(ranking, 1), { name: 'Ana', rank: 1, points: 200, position: 'behind' });
+  assert.equal(gapOf(ranking, 2)?.position, 'tied');
+  assert.equal(gapOf(ranking, 3)?.points, 700);
+  assert.equal(gapOf(ranking, 4), null, 'pas d’égalité affichée à zéro point');
+  assert.equal(gapOf(ranking.slice(0, 1), 0), null);
 });

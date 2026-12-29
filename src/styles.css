@@ -94,6 +94,19 @@ summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .cover { width: 104px; height: 68px; flex: none; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; border-radius: 12px; background: var(--card); }
 .cover img { grid-column: 1 / -1; width: 100%; height: 100%; object-fit: cover; }
 
+/* Import */
+.page.import > main { max-width: 1060px; }
+.import-text { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; }
+.import-submit { grid-column: 1 / -1; gap: 16px; }
+.previews { display: grid; gap: 14px; }
+.previews > li { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--card); overflow-wrap: anywhere; }
+.previews ul { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.previews ul li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 6px 10px; border-radius: 10px; font-size: .95rem; font-weight: 700; line-height: 1.2; }
+.previews ul span { min-width: 0; }
+.previews .shape { width: 1em; height: 1em; }
+.previews .good { display: grid; place-items: center; width: 26px; height: 26px; flex: none; margin-left: auto; border-radius: 50%; background: #fff; color: var(--green); }
+.previews-empty { height: 100%; min-height: 180px; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; border: 2px dashed var(--line); border-radius: 18px; color: var(--soft); text-align: center; }
+
 /* Éditeur */
 .icon { width: 1.3em; height: 1.3em; flex: none; }
 .button { gap: 8px; }
@@ -234,9 +247,10 @@ button.answer:disabled { opacity: .55; }
 
 /* Course des scores */
 .race { --lane: 76px; position: relative; height: calc(var(--lanes) * var(--lane)); overflow: clip; }
-.race li { position: absolute; inset: 0 0 auto; height: calc(var(--lane) - 10px); display: grid; grid-template-columns: 2ch minmax(0, 11rem) 1fr 6.5rem; align-items: center; gap: 16px; padding: 0 20px; border-radius: 14px; background: var(--card); font-size: 1.25rem; transform: translateY(calc(var(--place) * var(--lane))); transition: transform .45s cubic-bezier(.3, .8, .3, 1), opacity .3s; }
+.race li { position: absolute; inset: 0 0 auto; height: calc(var(--lane) - 10px); display: grid; grid-template-columns: 2ch minmax(0, 15rem) 1fr 6.5rem; align-items: center; gap: 16px; padding: 0 20px; border-radius: 14px; background: var(--card); font-size: 1.25rem; transform: translateY(calc(var(--place) * var(--lane))); transition: transform .45s cubic-bezier(.3, .8, .3, 1), opacity .3s; }
 .race li.out { opacity: 0; }
 .race .who { font-weight: 700; line-height: 1.1; }
+.race .who small { display: block; margin-top: 3px; color: var(--soft); font-size: .8rem; font-weight: 500; animation: reveal .3s ease-out; transform-origin: left; }
 .track { --runner: 50px; position: relative; height: 30px; border-radius: 15px; background: var(--paper); }
 .track i { position: absolute; inset: 0 auto 0 0; width: calc(var(--runner) + var(--run) * (100% - var(--runner))); border-radius: 15px; }
 .track b { position: absolute; top: 50%; left: calc(var(--run) * (100% - var(--runner))); width: var(--runner); display: grid; place-items: center; font-size: 2.1rem; line-height: 1; transform: translateY(-50%); }
@@ -259,6 +273,9 @@ button.answer:disabled { opacity: .55; }
 .feedback .countdown { flex: none; }
 .big-score { font-size: 3rem; font-weight: 800; line-height: 1; }
 
+.gap { padding: 8px 18px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 700; }
+.feedback.none .gap { background: #fff; color: var(--ink); }
+
 @keyframes pop { from { opacity: 0; transform: scale(.85); } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes reveal { from { opacity: 0; transform: scale(.3); } }
@@ -279,7 +296,7 @@ button.answer:disabled { opacity: .55; }
   .mini { height: 66px; }
   .rail-actions { display: flex; padding: 6px 12px 10px; border: 0; }
   .rail-actions .button { flex: 1 1 auto; min-height: 44px; }
-  .tiles { grid-template-columns: 1fr; }
+  .tiles, .import-text { grid-template-columns: 1fr; }
   .photo { min-height: 130px; }
   .on-desktop { display: none; }
 }
@@ -293,7 +310,7 @@ button.answer:disabled { opacity: .55; }
   .podium .mascot { font-size: 2.6rem; }
   .podium .p1 .mascot { font-size: 3.2rem; }
   .step .score { font-size: .85rem; }
-  .race li { grid-template-columns: 1ch minmax(0, 5.5rem) 1fr 4rem; gap: 8px; padding: 0 10px; font-size: 1rem; }
+  .race li { grid-template-columns: 1ch minmax(0, 8rem) 1fr 4rem; gap: 8px; padding: 0 10px; font-size: 1rem; }
   .track { --runner: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {

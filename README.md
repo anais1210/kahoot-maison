@@ -25,6 +25,12 @@ L'éditeur montre la question comme elle s'affichera en jeu. Pour les photos : c
 ou coller. Plusieurs photos déposées sur une réponse remplissent les suivantes ; « Depuis des photos »
 crée une question par photo.
 
+## Importer un quiz
+
+« Mes quiz > Importer » ouvre un quiz exporté (`.json`) ou des questions collées, avec un aperçu en direct :
+une réponse par ligne, une étoile devant la bonne, une ligne vide entre deux questions.
+Des cellules de tableur fonctionnent aussi.
+
 ## Déployer sur Vercel
 
 1. Envoyez le projet sur GitHub, puis importez-le sur <https://vercel.com/new>

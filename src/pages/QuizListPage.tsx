@@ -1,10 +1,10 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Logo, Message, formatPin, plural } from '../components.jsx';
-import { PlusIcon } from '../icons.jsx';
+import { FileIcon, PlusIcon } from '../icons.jsx';
 import { navigate } from '../router.js';
 import { createGame, errorText } from '../socket.js';
 import { PHOTO_SAMPLE } from '../samples.js';
-import { deleteQuiz, exportQuiz, hostSession, importQuiz, listQuizzes, saveQuiz, type SavedQuiz } from '../storage.js';
+import { deleteQuiz, exportQuiz, hostSession, listQuizzes, saveQuiz, type SavedQuiz } from '../storage.js';
 
 export default function QuizListPage() {
   const [quizzes, setQuizzes] = useState<SavedQuiz[] | null>(null);
@@ -27,20 +27,6 @@ export default function QuizListPage() {
     }
   }
 
-  async function reopen(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    setError('');
-    try {
-      await importQuiz(file);
-      await refresh();
-    } catch (problem) {
-      setError(errorText(problem));
-    }
-    input.value = '';
-  }
-
   async function remove(quiz: SavedQuiz) {
     if (!confirm(`Supprimer « ${quiz.title} » ? Cette action est définitive.`)) return;
     await deleteQuiz(quiz.id);
@@ -56,7 +42,10 @@ export default function QuizListPage() {
       <main>
         <div className="heading">
           <h1>Mes quiz</h1>
-          <Link to="/quiz/nouveau" className="button primary big"><PlusIcon />Créer un quiz</Link>
+          <div className="actions">
+            <Link to="/quiz/importer" className="button big"><FileIcon />Importer</Link>
+            <Link to="/quiz/nouveau" className="button primary big"><PlusIcon />Créer un quiz</Link>
+          </div>
         </div>
         {current && (
           <p className="resume">Partie {formatPin(current.pin)} en cours. <Link to="/animer">Reprendre l’animation</Link></p>
@@ -89,12 +78,7 @@ export default function QuizListPage() {
             <PlusIcon />Remettre le quiz d’échauffement en photos
           </button>
         )}
-        <p className="aside">
-          Les quiz sont enregistrés dans ce navigateur. Exportez-les pour les garder ou les partager, puis{' '}
-          <label className="link">rouvrez un quiz exporté
-            <input type="file" accept="application/json,.json" className="visually-hidden" onChange={reopen} />
-          </label>.
-        </p>
+        <p className="aside">Les quiz sont enregistrés dans ce navigateur. Exportez-les pour les garder, ou pour les importer sur un autre appareil.</p>
       </main>
     </div>
   );

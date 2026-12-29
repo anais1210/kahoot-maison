@@ -1,5 +1,6 @@
 import { useEffect, type AnchorHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react';
 import type { RankedPlayer, VisibleQuestion } from '../shared/protocol.js';
+import type { Gap } from '../shared/ranking.js';
 import { choiceLabel, isPhotoAddress } from '../shared/quiz.js';
 import { MuteIcon, SoundIcon } from './icons.jsx';
 import { navigate } from './router.js';
@@ -39,6 +40,13 @@ export const Connection = ({ online }: { online: boolean }) =>
 export const formatPin = (pin: string) => `${pin.slice(0, 3)} ${pin.slice(3)}`;
 export const formatScore = (score: number) => score.toLocaleString('fr-FR');
 export const ordinal = (rank: number) => (rank === 1 ? '1er' : `${rank}e`);
+/** « 120 points derrière Malik (2e) », « 40 points d’avance sur Inès », « À égalité avec Tom ». */
+export function gapText({ name, rank, points, position }: Gap) {
+  if (position === 'tied') return `À égalité avec ${name}`;
+  const distance = `${formatScore(points)} point${points > 1 ? 's' : ''}`;
+  return position === 'behind' ? `${distance} derrière ${name} (${ordinal(rank)})` : `${distance} d’avance sur ${name}`;
+}
+
 export const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
 export function SoundToggle() {
